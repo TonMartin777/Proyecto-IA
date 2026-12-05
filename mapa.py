@@ -28,12 +28,15 @@ class GameEnvironment:
         self.obstacles = []
         self.enemies = []
 
+    # función que coloca al agente en la posición (x, y)
     def set_agent(self, x, y):
         self.agent_pos = (x, y)
 
+    # función que coloca la meta en la posición (x, y)
     def set_goal(self, x, y):
         self.goal_pos = (x, y)
 
+    # función que agrega un segurata en la posición (x, y) con dirección (dx, dy) y una ruta de patrulla opcional
     def add_enemy(self, x, y, dx=0, dy=1, patrol_route=None):
         self.enemies.append({
             'pos': (x, y), 
@@ -42,12 +45,14 @@ class GameEnvironment:
             'patrol_index': 0
         })
 
+    # función que agrega un obstáculo rectangular al mapa (paredes, cajas, etc.)
     def add_obstacle_rect(self, start_x, start_y, width, height):
         for x in range(start_x, start_x + width):
             for y in range(start_y, start_y + height):
                 if (x, y) not in self.obstacles:
                     self.obstacles.append((x, y))
 
+    # función que verifica si hay línea de visión entre dos puntos (x0, y0) y (x1, y1)
     def has_line_of_sight(self, x0, y0, x1, y1):
         dx = abs(x1 - x0)
         dy = abs(y1 - y0)
@@ -69,6 +74,7 @@ class GameEnvironment:
                 y0 += sy
         return True
 
+    # función que calcula los conos de visión de todos los seguratas y devuelve el conjunto de celdas visibles
     def calculate_vision_cones(self):
         vision_cells = set()
         VIEW_RADIUS = 18
@@ -106,6 +112,7 @@ class GameEnvironment:
                                     vision_cells.add((x, y))
         return vision_cells
 
+    # función que actualiza la posición de los s según sus rutas de patrulla
     def update_enemy_patrols(self):
         for enemy in self.enemies:
             if not enemy['patrol_route']:
@@ -115,7 +122,7 @@ class GameEnvironment:
             route = enemy['patrol_route']
             target_x, target_y = route[enemy['patrol_index']]
 
-            # Si el enemigo ya está en el punto destino, cambia al siguiente punto
+            # Si el segurata ya está en el punto destino, cambia al siguiente punto
             if ex == target_x and ey == target_y:
                 enemy['patrol_index'] = (enemy['patrol_index'] + 1) % len(route)
                 target_x, target_y = route[enemy['patrol_index']]
@@ -138,7 +145,7 @@ class GameEnvironment:
                 enemy['pos'] = (next_x, next_y)
                 enemy['dir'] = (dx, dy) # La visión se alinea con el movimiento
 
-
+    # función principal que ejecuta la simulación del entorno con Pygame
     def run_simulation(self):
         pygame.init()
         screen = pygame.display.set_mode((WIDTH, HEIGHT))
