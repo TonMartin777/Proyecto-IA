@@ -28,15 +28,12 @@ class GameEnvironment:
         self.obstacles = []
         self.enemies = []
 
-    # función que coloca al agente en la posición (x, y)
     def set_agent(self, x, y):
         self.agent_pos = (x, y)
 
-    # función que coloca la meta en la posición (x, y)
     def set_goal(self, x, y):
         self.goal_pos = (x, y)
 
-    # función que agrega un segurata en la posición (x, y) con dirección (dx, dy) y una ruta de patrulla opcional
     def add_enemy(self, x, y, dx=0, dy=1, patrol_route=None):
         self.enemies.append({
             'pos': (x, y), 
@@ -45,14 +42,12 @@ class GameEnvironment:
             'patrol_index': 0
         })
 
-    # función que agrega un obstáculo rectangular al mapa (paredes, cajas, etc.)
     def add_obstacle_rect(self, start_x, start_y, width, height):
         for x in range(start_x, start_x + width):
             for y in range(start_y, start_y + height):
                 if (x, y) not in self.obstacles:
                     self.obstacles.append((x, y))
 
-    # función que verifica si hay línea de visión entre dos puntos (x0, y0) y (x1, y1)
     def has_line_of_sight(self, x0, y0, x1, y1):
         dx = abs(x1 - x0)
         dy = abs(y1 - y0)
@@ -74,7 +69,6 @@ class GameEnvironment:
                 y0 += sy
         return True
 
-    # función que calcula los conos de visión de todos los seguratas y devuelve el conjunto de celdas visibles
     def calculate_vision_cones(self):
         vision_cells = set()
         VIEW_RADIUS = 18
@@ -112,40 +106,125 @@ class GameEnvironment:
                                     vision_cells.add((x, y))
         return vision_cells
 
-    # función que actualiza la posición de los s según sus rutas de patrulla
+    def heuristic(self, a, b):
+        # Distancia octil: estimación del coste restante cuando se puede
+        # mover en 8 direcciones (recto cuesta 1, diagonal cuesta raíz de 2)
+        dx = abs(a[0] - b[0])
+        dy = abs(a[1] - b[1])
+        return (dx + dy) + (math.sqrt(2) - 2) * min(dx, dy)
+
+    def astar(self, start, goal):
+        # Devuelve la lista de celdas desde start (sin incluirla) hasta goal (incluida).
+        # Devuelve None si no existe camino.
+        import heapq
+
+        if start == goal:
+            return []
+
+        # Un set permite comprobar muros en tiempo constante
+        walls = set(self.obstacles)
+
+        def walkable(x, y):
+            return 0 <= x < self.width and 0 <= y < self.height and (x, y) not in walls
+
+        if not walkable(*goal):
+            return None
+
+        # Movimientos posibles: (dx, dy, coste)
+        moves = [
+            (1, 0, 1), (-1, 0, 1), (0, 1, 1), (0, -1, 1),
+            (1, 1, math.sqrt(2)), (1, -1, math.sqrt(2)),
+            (-1, 1, math.sqrt(2)), (-1, -1, math.sqrt(2))
+        ]
+
+        # Cola de prioridad con tuplas (f, g, celda): f = g + heurística
+        open_heap = [(self.heuristic(start, goal), 0, start)]
+        #Dicccionario para reconstruir el camino
+        came_from = {}
+        #Diccionario con el mejor coste conocido para llegar a una celda
+        g_score = {start: 0}
+        #Celdas exploradas del todo
+        closed = set()
+
+        while open_heap:
+            _, g, current = heapq.heappop(open_heap)
+
+            if current in closed:
+                continue
+
+            # Si llegamos a la meta, reconstruimos el camino hacia atrás
+            if current == goal:
+                path = []
+                while current != start:
+                    path.append(current)
+                    current = came_from[current]
+                path.reverse()
+                return path
+
+            closed.add(current)
+            cx, cy = current
+
+            for dx, dy, cost in moves:
+                nx, ny = cx + dx, cy + dy
+
+                if not walkable(nx, ny) or (nx, ny) in closed:
+                    continue
+
+                # En diagonal, las dos celdas laterales deben estar libres
+                # para no "cortar la esquina" de un muro
+                if dx != 0 and dy != 0:
+                    if not walkable(cx + dx, cy) or not walkable(cx, cy + dy):
+                        continue
+
+                new_g = g + cost
+                if new_g < g_score.get((nx, ny), float('inf')):
+                    g_score[(nx, ny)] = new_g
+                    came_from[(nx, ny)] = current
+                    heapq.heappush(open_heap, (new_g + self.heuristic((nx, ny), goal), new_g, (nx, ny)))
+
+        return None
+
     def update_enemy_patrols(self):
         for enemy in self.enemies:
             if not enemy['patrol_route']:
                 continue # Si no tiene ruta de patrulla, se queda quieto (puede rotar si se desea)
 
-            ex, ey = enemy['pos']
             route = enemy['patrol_route']
-            target_x, target_y = route[enemy['patrol_index']]
 
-            # Si el segurata ya está en el punto destino, cambia al siguiente punto
-            if ex == target_x and ey == target_y:
-                enemy['patrol_index'] = (enemy['patrol_index'] + 1) % len(route)
-                target_x, target_y = route[enemy['patrol_index']]
+            # Camino pendiente calculado por A*, si no existe crea la clave del diccionario con un camino vacío
+            path = enemy.setdefault('path', [])
 
-            # Calcular la dirección del movimiento hacia el objetivo (en línea recta)
-            dx = 0
-            if target_x > ex: dx = 1
-            elif target_x < ex: dx = -1
-            
-            dy = 0
-            if target_y > ey: dy = 1
-            elif target_y < ey: dy = -1
+            # Si no queda camino, se busca el siguiente punto de la ruta y se calcula con A*
+            if not path:
+                for _ in range(len(route)):
+                    # Si el enemigo ya está en el punto destino, cambia al siguiente punto
+                    if enemy['pos'] == route[enemy['patrol_index']]:
+                        enemy['patrol_index'] = (enemy['patrol_index'] + 1) % len(route)
 
-            # Calcular el siguiente paso
-            next_x, next_y = ex + dx, ey + dy
-            
-            # Verificar colisiones con obstáculos o bordes del mapa
-            # En una patrulla simple, si choca, debería detenerse (o recalcular con A* después)
+                    new_path = self.astar(enemy['pos'], route[enemy['patrol_index']])
+                    if new_path:
+                        enemy['path'] = path = new_path
+                        break
+
+                    # Si el punto es inalcanzable, se prueba con el siguiente de la ruta
+                    enemy['patrol_index'] = (enemy['patrol_index'] + 1) % len(route)
+
+            if not path:
+                continue
+
+            # Siguiente paso del camino
+            next_x, next_y = path[0]
+            ex, ey = enemy['pos']
+
+            # Verificar que el paso sigue siendo válido; si no, se recalcula el camino en el próximo turno
             if 0 <= next_x < self.width and 0 <= next_y < self.height and (next_x, next_y) not in self.obstacles:
+                path.pop(0)
+                enemy['dir'] = (next_x - ex, next_y - ey) # La visión se alinea con el movimiento
                 enemy['pos'] = (next_x, next_y)
-                enemy['dir'] = (dx, dy) # La visión se alinea con el movimiento
+            else:
+                enemy['path'] = []
 
-    # función principal que ejecuta la simulación del entorno con Pygame
+
     def run_simulation(self):
         pygame.init()
         screen = pygame.display.set_mode((WIDTH, HEIGHT))
