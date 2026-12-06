@@ -107,11 +107,8 @@ class GameEnvironment:
         return vision_cells
 
     def heuristic(self, a, b):
-        # Distancia octil: estimación del coste restante cuando se puede
-        # mover en 8 direcciones (recto cuesta 1, diagonal cuesta raíz de 2)
-        dx = abs(a[0] - b[0])
-        dy = abs(a[1] - b[1])
-        return (dx + dy) + (math.sqrt(2) - 2) * min(dx, dy)
+        #Distancia de Chebyshev
+        return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
 
     def astar(self, start, goal):
         # Devuelve la lista de celdas desde start (sin incluirla) hasta goal (incluida).
@@ -133,8 +130,8 @@ class GameEnvironment:
         # Movimientos posibles: (dx, dy, coste)
         moves = [
             (1, 0, 1), (-1, 0, 1), (0, 1, 1), (0, -1, 1),
-            (1, 1, math.sqrt(2)), (1, -1, math.sqrt(2)),
-            (-1, 1, math.sqrt(2)), (-1, -1, math.sqrt(2))
+            (1, 1, 1), (1, -1, 1),
+            (-1, 1, 1), (-1, -1, 1)
         ]
 
         # Cola de prioridad con tuplas (f, g, celda): f = g + heurística
