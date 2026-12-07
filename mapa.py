@@ -2,6 +2,9 @@ import pygame
 import random
 import sys
 import math
+import copy
+
+from infiltrado import Infiltrado
 
 # --- CONFIGURACIÓN GRÁFICA ---
 CELL_SIZE = 20  
@@ -19,24 +22,31 @@ RED = (220, 50, 50)
 YELLOW = (255, 215, 0)
 VISION_COLOR = (0, 180, 150, 90) 
 
+# Resultados del step
+CONTINUA, VICTORIA, DERROTA = 2, 0, 1
+
 class GameEnvironment:
     def __init__(self, width, height):
         self.width = width
         self.height = height
-        self.agent_pos = None
+        self.infiltrado = None
         self.goal_pos = None
         self.obstacles = []
         self.enemies = []
+        self._enemigos_inicio = []
+        self.vision_cells = set()  
+        self._vision_cache = {}  
+        self.view_radius = 18
 
-    # función que coloca al agente en la posición (x, y)
+    def set_view_radius(self, radius):
+        self.view_radius = radius
+
     def set_agent(self, x, y):
-        self.agent_pos = (x, y)
+        self.infiltrado = Infiltrado(x, y)
 
-    # función que coloca la meta en la posición (x, y)
     def set_goal(self, x, y):
         self.goal_pos = (x, y)
 
-    # función que agrega un segurata en la posición (x, y) con dirección (dx, dy) y una ruta de patrulla opcional
     def add_enemy(self, x, y, dx=0, dy=1, patrol_route=None):
         self.enemies.append({
             'pos': (x, y), 
@@ -45,14 +55,26 @@ class GameEnvironment:
             'patrol_index': 0
         })
 
-    # función que agrega un obstáculo rectangular al mapa (paredes, cajas, etc.)
     def add_obstacle_rect(self, start_x, start_y, width, height):
         for x in range(start_x, start_x + width):
             for y in range(start_y, start_y + height):
                 if (x, y) not in self.obstacles:
                     self.obstacles.append((x, y))
 
-    # función que verifica si hay línea de visión entre dos puntos (x0, y0) y (x1, y1)
+    def guardar_inicio(self):
+        self._enemigos_inicio = copy.deepcopy(self.enemies)
+
+    def get_estado(self):
+        x, y = self.infiltrado.pos
+        return (x, y, tuple((e['pos'], e['dir']) for e in self.enemies))
+
+    def reset(self):
+        self.infiltrado.reset()
+        self.enemies = copy.deepcopy(self._enemigos_inicio)
+        self.vision_cells = self.calculate_vision_cones()
+        return self.get_estado()
+
+    
     def has_line_of_sight(self, x0, y0, x1, y1):
         dx = abs(x1 - x0)
         dy = abs(y1 - y0)
@@ -74,12 +96,11 @@ class GameEnvironment:
                 y0 += sy
         return True
 
-    # función que calcula los conos de visión de todos los seguratas y devuelve el conjunto de celdas visibles
-    def calculate_vision_cones(self):
+    def _compute_vision_cones(self):
         vision_cells = set()
         VIEW_RADIUS = 18
         FOV_ANGLE = math.radians(60) 
-        HALF_FOV = FOV_ANGLE / 3
+        HALF_FOV = FOV_ANGLE / 2
 
         for enemy in self.enemies:
             ex, ey = enemy['pos']
@@ -105,86 +126,166 @@ class GameEnvironment:
                             # 3. EL REDONDEO: Reducir el alcance efectivo en los bordes del cono.
                             # Si el ángulo se acerca al límite (HALF_FOV), el radio permitido es menor.
                             # math.cos( (angle_diff / HALF_FOV) * (math.pi / 2) ) crea una curva suave.
-                            effective_radius = VIEW_RADIUS * math.cos((angle_diff / HALF_FOV) * (math.pi / 4))
+                            effective_radius = VIEW_RADIUS * math.cos((angle_diff / HALF_FOV) * (math.pi / 2))
                             
                             if dist <= effective_radius:
                                 if self.has_line_of_sight(ex, ey, x, y):
                                     vision_cells.add((x, y))
         return vision_cells
 
-    # función que actualiza la posición de los s según sus rutas de patrulla
+    def calculate_vision_cones(self):
+        key = tuple((e['pos'], e['dir']) for e in self.enemies)
+        if key not in self._vision_cache:
+            self._vision_cache[key] = self._compute_vision_cones()
+        return self._vision_cache[key]
+
+    def heuristic(self, a, b):
+        #Distancia de Chebyshev
+        return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
+
+    def astar(self, start, goal):
+        # Devuelve la lista de celdas desde start (sin incluirla) hasta goal (incluida).
+        # Devuelve None si no existe camino.
+        import heapq
+
+        if start == goal:
+            return []
+
+        # Un set permite comprobar muros en tiempo constante
+        walls = set(self.obstacles)
+
+        def walkable(x, y):
+            return 0 <= x < self.width and 0 <= y < self.height and (x, y) not in walls
+
+        if not walkable(*goal):
+            return None
+
+        # Movimientos posibles: (dx, dy, coste)
+        moves = [
+            (1, 0, 1), (-1, 0, 1), (0, 1, 1), (0, -1, 1),
+            (1, 1, 1), (1, -1, 1),
+            (-1, 1, 1), (-1, -1, 1)
+        ]
+
+        # Cola de prioridad con tuplas (f, g, celda): f = g + heurística
+        open_heap = [(self.heuristic(start, goal), 0, start)]
+        #Dicccionario para reconstruir el camino
+        came_from = {}
+        #Diccionario con el mejor coste conocido para llegar a una celda
+        g_score = {start: 0}
+        #Celdas exploradas del todo
+        closed = set()
+
+        while open_heap:
+            _, g, current = heapq.heappop(open_heap)
+
+            if current in closed:
+                continue
+
+            # Si llegamos a la meta, reconstruimos el camino hacia atrás
+            if current == goal:
+                path = []
+                while current != start:
+                    path.append(current)
+                    current = came_from[current]
+                path.reverse()
+                return path
+
+            closed.add(current)
+            cx, cy = current
+
+            for dx, dy, cost in moves:
+                nx, ny = cx + dx, cy + dy
+
+                if not walkable(nx, ny) or (nx, ny) in closed:
+                    continue
+
+                # En diagonal, las dos celdas laterales deben estar libres
+                # para no "cortar la esquina" de un muro
+                if dx != 0 and dy != 0:
+                    if not walkable(cx + dx, cy) or not walkable(cx, cy + dy):
+                        continue
+
+                new_g = g + cost
+                if new_g < g_score.get((nx, ny), float('inf')):
+                    g_score[(nx, ny)] = new_g
+                    came_from[(nx, ny)] = current
+                    heapq.heappush(open_heap, (new_g + self.heuristic((nx, ny), goal), new_g, (nx, ny)))
+
+        return None
+
     def update_enemy_patrols(self):
         for enemy in self.enemies:
             if not enemy['patrol_route']:
                 continue # Si no tiene ruta de patrulla, se queda quieto (puede rotar si se desea)
 
-            ex, ey = enemy['pos']
             route = enemy['patrol_route']
-            target_x, target_y = route[enemy['patrol_index']]
 
-            # Si el segurata ya está en el punto destino, cambia al siguiente punto
-            if ex == target_x and ey == target_y:
-                enemy['patrol_index'] = (enemy['patrol_index'] + 1) % len(route)
-                target_x, target_y = route[enemy['patrol_index']]
+            # Camino pendiente calculado por A*, si no existe crea la clave del diccionario con un camino vacío
+            path = enemy.setdefault('path', [])
 
-            # Calcular la dirección del movimiento hacia el objetivo (en línea recta)
-            dx = 0
-            if target_x > ex: dx = 1
-            elif target_x < ex: dx = -1
-            
-            dy = 0
-            if target_y > ey: dy = 1
-            elif target_y < ey: dy = -1
+            # Si no queda camino, se busca el siguiente punto de la ruta y se calcula con A*
+            if not path:
+                for _ in range(len(route)):
+                    # Si el enemigo ya está en el punto destino, cambia al siguiente punto
+                    if enemy['pos'] == route[enemy['patrol_index']]:
+                        enemy['patrol_index'] = (enemy['patrol_index'] + 1) % len(route)
 
-            # Calcular el siguiente paso
-            next_x, next_y = ex + dx, ey + dy
-            
-            # Verificar colisiones con obstáculos o bordes del mapa
-            # En una patrulla simple, si choca, debería detenerse (o recalcular con A* después)
+                    new_path = self.astar(enemy['pos'], route[enemy['patrol_index']])
+                    if new_path:
+                        enemy['path'] = path = new_path
+                        break
+
+                    # Si el punto es inalcanzable, se prueba con el siguiente de la ruta
+                    enemy['patrol_index'] = (enemy['patrol_index'] + 1) % len(route)
+
+            if not path:
+                continue
+
+            # Siguiente paso del camino
+            next_x, next_y = path[0]
+            ex, ey = enemy['pos']
+
+            # Verificar que el paso sigue siendo válido; si no, se recalcula el camino en el próximo turno
             if 0 <= next_x < self.width and 0 <= next_y < self.height and (next_x, next_y) not in self.obstacles:
+                path.pop(0)
+                enemy['dir'] = (next_x - ex, next_y - ey) # La visión se alinea con el movimiento
                 enemy['pos'] = (next_x, next_y)
-                enemy['dir'] = (dx, dy) # La visión se alinea con el movimiento
+            else:
+                enemy['path'] = []
 
-    # función que mueve al agente una casilla según la flecha pulsada, si no hay obstáculo ni borde
-    def move_agent(self, key):
-        directions = {
-            pygame.K_UP: (0, -1),
-            pygame.K_DOWN: (0, 1),
-            pygame.K_LEFT: (-1, 0),
-            pygame.K_RIGHT: (1, 0),
-        }
-        if key not in directions or self.agent_pos is None:
-            return
-        dx, dy = directions[key]
-        next_x, next_y = self.agent_pos[0] + dx, self.agent_pos[1] + dy
-        if 0 <= next_x < self.width and 0 <= next_y < self.height and (next_x, next_y) not in self.obstacles:
-            self.agent_pos = (next_x, next_y)
 
-    # función principal que ejecuta la simulación del entorno con Pygame
-    def run_simulation(self):
+    def run_simulation(self, agent = None):
         pygame.init()
-        screen = pygame.display.set_mode((WIDTH, HEIGHT))
-        pygame.display.set_caption("Simulador de Sigilo - Patrullas Dinámicas")
+        ancho = self.width * CELL_SIZE
+        alto = self.height * CELL_SIZE
+        screen = pygame.display.set_mode((ancho, alto))
+        titulo = "Simulador de Sigilo - Patrullas Dinámicas"
+        pygame.display.set_caption(titulo)
         clock = pygame.time.Clock()
-        vision_surface = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        vision_surface = pygame.Surface((ancho, alto), pygame.SRCALPHA)
 
-        turn_delay = 300 # Reducido un poco para que el movimiento sea fluido
-        last_turn_time = pygame.time.get_ticks()
+        TECLAS = {pygame.K_UP: 0, pygame.K_DOWN: 1,
+                pygame.K_LEFT: 2, pygame.K_RIGHT: 3,
+                pygame.K_SPACE: 4}
+        
         running = True
+        self.vision_cells = self.calculate_vision_cones()  # Calcular la visión inicial de los enemigos
+        resultado = CONTINUA  # Estado inicial del juego
 
         while running:
+
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
-                elif event.type == pygame.KEYDOWN:
-                    self.move_agent(event.key)
+                elif agent is None and event.type == pygame.KEYDOWN and event.key in TECLAS and resultado == CONTINUA:
+                    _, _, _, resultado = self.step(TECLAS[event.key])
 
-            current_time = pygame.time.get_ticks()
-            if current_time - last_turn_time > turn_delay:
-                # Actualizar la posición y dirección de los enemigos según sus patrullas
-                self.update_enemy_patrols()
-                last_turn_time = current_time
-
+            if agent is not None and resultado == CONTINUA:
+                accion = agent.choose_action(self.get_estado(), greedy=True)
+                _, _, _, resultado = self.step(accion)
+                pygame.time.wait(100)
+            
             screen.fill(WHITE)
             vision_surface.fill((0, 0, 0, 0))
             
@@ -201,8 +302,7 @@ class GameEnvironment:
             pygame.draw.rect(screen, YELLOW, (gx * CELL_SIZE, gy * CELL_SIZE, CELL_SIZE, CELL_SIZE))
             
             # Dibujar Conos de Visión
-            vision_cells = self.calculate_vision_cones()
-            for vx, vy in vision_cells:
+            for vx, vy in self.vision_cells:
                 rect = pygame.Rect(vx * CELL_SIZE, vy * CELL_SIZE, CELL_SIZE, CELL_SIZE)
                 pygame.draw.rect(vision_surface, VISION_COLOR, rect)
             screen.blit(vision_surface, (0, 0))
@@ -216,17 +316,64 @@ class GameEnvironment:
                 pygame.draw.line(screen, BLACK, (cx, cy), (cx + dx * (CELL_SIZE // 2), cy + dy * (CELL_SIZE // 2)), 3)
 
             # Dibujar Agente
-            if self.agent_pos:
-                ax, ay = self.agent_pos
-                pygame.draw.circle(screen, BLUE, (ax * CELL_SIZE + CELL_SIZE // 2, ay * CELL_SIZE + CELL_SIZE // 2), CELL_SIZE // 2 - 2)
-            
+            ax, ay = self.infiltrado.pos
+            pygame.draw.circle(screen, BLUE, (ax * CELL_SIZE + CELL_SIZE // 2, ay * CELL_SIZE + CELL_SIZE // 2),
+                           CELL_SIZE // 2 - 2)
+
             pygame.display.flip()
+
+            #FIN PARTIDA
+            if resultado != CONTINUA:
+                if resultado == VICTORIA:
+                    pygame.display.set_caption("¡VICTORIA! Reiniciando...")
+                else:
+                    pygame.display.set_caption("Capturado. Reiniciando...")
+                pygame.time.wait(800)
+                self.reset()
+                pygame.display.set_caption(titulo)
+                resultado = CONTINUA
+                
             clock.tick(60)
 
         pygame.quit()
         sys.exit()
 
-if __name__ == "__main__":
+    ACCIONES = {0: (0, -1),  # Arriba
+                    1: (0, 1), # Abajo
+                    2: (-1, 0), # Izquierda
+                    3: (1, 0),  # Derecha 
+                    4: (0, 0)}  # Quedarse quieto
+    
+    def mover_infiltrado(self, accion):
+        dx, dy = self.ACCIONES[accion]
+        x, y = self.infiltrado.pos
+        nx, ny = x + dx, y + dy
+        if 0 <= nx < self.width and 0 <= ny < self.height and (nx, ny) not in self.obstacles:
+            self.infiltrado.pos = (nx, ny)
+
+    def manhattan(self, a, b):
+        return abs(a[0] - b[0]) + abs(a[1] - b[1])
+    
+
+    def step(self, accion):
+        d_antes = self.manhattan(self.infiltrado.pos, self.goal_pos)
+        self.mover_infiltrado(accion)
+        d_despues = self.manhattan(self.infiltrado.pos, self.goal_pos)
+        self.update_enemy_patrols()
+        self.vision_cells = self.calculate_vision_cones()
+
+        if self.infiltrado.pos in self.vision_cells:
+            self.infiltrado.capturado = True
+            return self.get_estado(), -100, True, DERROTA
+        if self.infiltrado.pos == self.goal_pos:
+            return self.get_estado(), 100, True, VICTORIA
+
+        #d_antes - d_despues permite tener una mejor idea de lo cerca que se está de 
+        # la meta, aunque no es perfecto. Se puede ajustar el valor de recompensa según se desee.
+        return self.get_estado(), -1 + (d_antes - d_despues), False, CONTINUA
+
+
+def crear_mapa_mediano():
     env = GameEnvironment(COLS, ROWS)
     
     # --- CREACIÓN DEL ESCENARIO A GRAN ESCALA (60x30) ---
@@ -256,5 +403,30 @@ if __name__ == "__main__":
     # Guardias estáticos (sin ruta, solo vigilan una dirección)
     env.add_enemy(8, 27, dx=1, dy=0)
     env.add_enemy(54, 22, dx=0, dy=1)
+
+    env.guardar_inicio()
+
+    return env
+
+def crear_mapa_pequeno():
+    env = GameEnvironment(20, 15)
     
-    env.run_simulation()
+    env.add_obstacle_rect(5, 3, 5, 3)
+    env.add_obstacle_rect(8, 7, 5, 4)
+    
+    env.set_agent(2, 2)
+    env.set_goal(15, 9)
+    
+    # --- PATRULLAS ---
+    # Patrulla horizontal de lado a lado
+    env.add_enemy(3, 3, dx=0, dy=1, patrol_route=[(3, 3), (3, 13)])    
+
+    # Patrulla horizontal por la parte baja, bajo los muros
+    env.add_enemy(3, 12, dx=1, dy=0, patrol_route=[(3, 12), (17, 12)])
+    
+    # Guardias estáticos (sin ruta)
+    env.add_enemy(17, 4, dx=-1, dy=0)
+
+    env.guardar_inicio()
+
+    return env
