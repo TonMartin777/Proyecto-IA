@@ -59,10 +59,19 @@ class GameEnvironment:
     def guardar_inicio(self):
         self._enemigos_inicio = copy.deepcopy(self.enemies)
 
+    def get_estado(self):
+        x, y = self.infiltrado.pos
+        g = min(self.enemies,
+            key=lambda e: abs(e['pos'][0] - x) + abs(e['pos'][1] - y)) #guardia más cercano al infiltrado
+        rel = (g['pos'][0] - x, g['pos'][1] - y) #¿cómo de cerca está el guardia del infiltrado?
+        return (x, y, rel)
+
     def reset(self):
         self.infiltrado.reset()
         self.enemies = copy.deepcopy(self._enemigos_inicio)
         self.vision_cells = self.calculate_vision_cones()
+        return self.get_estado()
+
     
     def has_line_of_sight(self, x0, y0, x1, y1):
         dx = abs(x1 - x0)
@@ -89,7 +98,7 @@ class GameEnvironment:
         vision_cells = set()
         VIEW_RADIUS = 18
         FOV_ANGLE = math.radians(60) 
-        HALF_FOV = FOV_ANGLE / 3
+        HALF_FOV = FOV_ANGLE / 2
 
         for enemy in self.enemies:
             ex, ey = enemy['pos']
@@ -115,7 +124,7 @@ class GameEnvironment:
                             # 3. EL REDONDEO: Reducir el alcance efectivo en los bordes del cono.
                             # Si el ángulo se acerca al límite (HALF_FOV), el radio permitido es menor.
                             # math.cos( (angle_diff / HALF_FOV) * (math.pi / 2) ) crea una curva suave.
-                            effective_radius = VIEW_RADIUS * math.cos((angle_diff / HALF_FOV) * (math.pi / 4))
+                            effective_radius = VIEW_RADIUS * math.cos((angle_diff / HALF_FOV) * (math.pi / 2))
                             
                             if dist <= effective_radius:
                                 if self.has_line_of_sight(ex, ey, x, y):
@@ -261,7 +270,7 @@ class GameEnvironment:
                 if event.type == pygame.QUIT:
                     running = False
                 elif event.type == pygame.KEYDOWN and event.key in TECLAS and resultado == CONTINUA:
-                    resultado = self.step(TECLAS[event.key])
+                    _, _, _, resultado = self.step(TECLAS[event.key])
 
             screen.fill(WHITE)
             vision_surface.fill((0, 0, 0, 0))
@@ -334,13 +343,14 @@ class GameEnvironment:
         self.mover_infiltrado(accion)
         self.update_enemy_patrols()
         self.vision_cells = self.calculate_vision_cones()
+
         if self.infiltrado.pos in self.vision_cells:
             self.infiltrado.capturado = True
-            return DERROTA
+            return self.get_estado(), -100, True, DERROTA
         if self.infiltrado.pos == self.goal_pos:
-            return VICTORIA
+            return self.get_estado(), 100, True, VICTORIA
 
-        return CONTINUA
+        return self.get_estado(), -1, False, CONTINUA
 
 
 if __name__ == "__main__":
@@ -373,5 +383,6 @@ if __name__ == "__main__":
     # Guardias estáticos (sin ruta, solo vigilan una dirección)
     env.add_enemy(8, 27, dx=1, dy=0)
     env.add_enemy(54, 22, dx=0, dy=1)
-    
+
+    env.guardar_inicio()
     env.run_simulation()
