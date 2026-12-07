@@ -2,6 +2,9 @@ import pygame
 import random
 import sys
 import math
+import copy
+
+from infiltrado import Infiltrado
 
 # --- CONFIGURACIÓN GRÁFICA ---
 CELL_SIZE = 20  
@@ -19,17 +22,22 @@ RED = (220, 50, 50)
 YELLOW = (255, 215, 0)
 VISION_COLOR = (0, 180, 150, 90) 
 
+# Resultados del step
+CONTINUA, VICTORIA, DERROTA = 2, 0, 1
+
 class GameEnvironment:
     def __init__(self, width, height):
         self.width = width
         self.height = height
-        self.agent_pos = None
+        self.infiltrado = None
         self.goal_pos = None
         self.obstacles = []
         self.enemies = []
+        self._enemigos_inicio = []
+        self.vision_cells = set()  
 
     def set_agent(self, x, y):
-        self.agent_pos = (x, y)
+        self.infiltrado = Infiltrado(x, y)
 
     def set_goal(self, x, y):
         self.goal_pos = (x, y)
@@ -48,6 +56,14 @@ class GameEnvironment:
                 if (x, y) not in self.obstacles:
                     self.obstacles.append((x, y))
 
+    def guardar_inicio(self):
+        self._enemigos_inicio = copy.deepcopy(self.enemies)
+
+    def reset(self):
+        self.infiltrado.reset()
+        self.enemies = copy.deepcopy(self._enemigos_inicio)
+        self.vision_cells = self.calculate_vision_cones()
+    
     def has_line_of_sight(self, x0, y0, x1, y1):
         dx = abs(x1 - x0)
         dy = abs(y1 - y0)
@@ -225,24 +241,27 @@ class GameEnvironment:
     def run_simulation(self):
         pygame.init()
         screen = pygame.display.set_mode((WIDTH, HEIGHT))
-        pygame.display.set_caption("Simulador de Sigilo - Patrullas Dinámicas")
+        titulo = "Simulador de Sigilo - Patrullas Dinámicas"
+        pygame.display.set_caption(titulo)
         clock = pygame.time.Clock()
         vision_surface = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
 
-        turn_delay = 300 # Reducido un poco para que el movimiento sea fluido
-        last_turn_time = pygame.time.get_ticks()
+        TECLAS = {pygame.K_UP: 0, pygame.K_DOWN: 1,
+                pygame.K_LEFT: 2, pygame.K_RIGHT: 3,
+                pygame.K_SPACE: 4}
+        
         running = True
+        self.guardar_inicio()  # Guardar el estado inicial de los enemigos
+        self.vision_cells = self.calculate_vision_cones()  # Calcular la visión inicial de los enemigos
+        resultado = CONTINUA  # Estado inicial del juego
 
         while running:
+
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
-
-            current_time = pygame.time.get_ticks()
-            if current_time - last_turn_time > turn_delay:
-                # Actualizar la posición y dirección de los enemigos según sus patrullas
-                self.update_enemy_patrols()
-                last_turn_time = current_time
+                elif event.type == pygame.KEYDOWN and event.key in TECLAS and resultado == CONTINUA:
+                    resultado = self.step(TECLAS[event.key])
 
             screen.fill(WHITE)
             vision_surface.fill((0, 0, 0, 0))
@@ -260,8 +279,7 @@ class GameEnvironment:
             pygame.draw.rect(screen, YELLOW, (gx * CELL_SIZE, gy * CELL_SIZE, CELL_SIZE, CELL_SIZE))
             
             # Dibujar Conos de Visión
-            vision_cells = self.calculate_vision_cones()
-            for vx, vy in vision_cells:
+            for vx, vy in self.vision_cells:
                 rect = pygame.Rect(vx * CELL_SIZE, vy * CELL_SIZE, CELL_SIZE, CELL_SIZE)
                 pygame.draw.rect(vision_surface, VISION_COLOR, rect)
             screen.blit(vision_surface, (0, 0))
@@ -275,15 +293,55 @@ class GameEnvironment:
                 pygame.draw.line(screen, BLACK, (cx, cy), (cx + dx * (CELL_SIZE // 2), cy + dy * (CELL_SIZE // 2)), 3)
 
             # Dibujar Agente
-            if self.agent_pos:
-                ax, ay = self.agent_pos
-                pygame.draw.circle(screen, BLUE, (ax * CELL_SIZE + CELL_SIZE // 2, ay * CELL_SIZE + CELL_SIZE // 2), CELL_SIZE // 2 - 2)
-            
+            ax, ay = self.infiltrado.pos
+            pygame.draw.circle(screen, BLUE, (ax * CELL_SIZE + CELL_SIZE // 2, ay * CELL_SIZE + CELL_SIZE // 2),
+                           CELL_SIZE // 2 - 2)
+
             pygame.display.flip()
+
+            #FIN PARTIDA
+            if resultado != CONTINUA:
+                if resultado == VICTORIA:
+                    pygame.display.set_caption("¡VICTORIA! Reiniciando...")
+                else:
+                    pygame.display.set_caption("Capturado. Reiniciando...")
+                pygame.time.wait(800)
+                self.reset()
+                pygame.display.set_caption(titulo)
+                resultado = CONTINUA
+                
             clock.tick(60)
 
         pygame.quit()
         sys.exit()
+
+    ACCIONES = {0: (0, -1),  # Arriba
+                    1: (0, 1), # Abajo
+                    2: (-1, 0), # Izquierda
+                    3: (1, 0),  # Derecha 
+                    4: (0, 0)}  # Quedarse quieto
+    
+    def mover_infiltrado(self, accion):
+        dx, dy = self.ACCIONES[accion]
+        x, y = self.infiltrado.pos
+        nx, ny = x + dx, y + dy
+        if 0 <= nx < self.width and 0 <= ny < self.height and (nx, ny) not in self.obstacles:
+            self.infiltrado.pos = (nx, ny)
+
+    
+
+    def step(self, accion):
+        self.mover_infiltrado(accion)
+        self.update_enemy_patrols()
+        self.vision_cells = self.calculate_vision_cones()
+        if self.infiltrado.pos in self.vision_cells:
+            self.infiltrado.capturado = True
+            return DERROTA
+        if self.infiltrado.pos == self.goal_pos:
+            return VICTORIA
+
+        return CONTINUA
+
 
 if __name__ == "__main__":
     env = GameEnvironment(COLS, ROWS)
