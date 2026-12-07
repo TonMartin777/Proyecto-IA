@@ -1,0 +1,69 @@
+import random
+import numpy as np
+
+from mapa import CONTINUA, VICTORIA, DERROTA
+
+class QLearningAgent:
+    # los valores habrá que cambiarlos
+    # patience es el número de episodios que tiene que converger para considerar que ha convergido
+    # delta es el valor mínimo de cambio en la Q-table para considerar que ha convergido
+    def __init__(self, n_actions = 5, alfa = 0.1, gamma = 0.9, epsilon = 0.1, patience = 50, delta = 1e-2):
+        self.n_actions = n_actions
+        self.alfa = alfa
+        self.gamma = gamma
+        self.epsilon = epsilon
+        self.patience = patience
+        self.delta = delta
+        self.q_table = {}
+
+    # función que inicializa y crea una fila de la Q-table para un estado 
+    # inicialización con ceros
+    def q_row(self, state):
+        if state not in self.q_table:
+            self.q_table[state] = np.zeros(self.n_actions)
+        return self.q_table[state]
+
+    # función que elige una acción desde un estado dado
+    # greedy será True si queremos que el agente elija la acción con mayor 
+    # valor Q, y False si queremos que use un factor de aleatoriedad para elegir una acción
+    def choose_action(self, state, greedy = False):
+        row = self.q_row(state)
+        # random.random() genera un número aleatorio entre 0 y 1, 
+        # si es menor que epsilon, elegimos una acción aleatoria
+        if not greedy and random.random() < self.epsilon:
+            return random.randrange(self.n_actions)
+
+        if greedy:
+            return int(np.argmax(row))
+
+        best = np.flatnonzero(row == row.max())
+        return int(np.random.choice(best))
+
+    # función que actualiza la Q-table usando la ecuación de Bellman
+    def update(self, state, action, reward, next_state, done):
+        row = self.q_row(state)
+        if done:
+            target = reward
+        else:
+            next_row = self.q_row(next_state)
+            target = reward + self.gamma * max(next_row)
+        
+        old = row[action]
+        row[action] = old + self.alfa*(target - old)
+
+        return abs(row[action] - old)
+
+    # función que sigue la política greedy todo el camino
+    # devuelve el camino y TRUE si el resultado es victoria para el infiltrado
+    # De nuevo, el valor del parámetro puede que hay que cambiarlo
+    def greedy_path(self, env, max_steps = 100):
+        state = env.reset()
+        path, resultado = [state], CONTINUA # estado inicial
+
+        for step in range(max_steps):
+            action = self.choose_action(state, greedy = True)
+            next_state, reward, done, resultado = env.step(action)
+            path.append(next_state)
+            if done: break
+
+        return path, resultado == VICTORIA

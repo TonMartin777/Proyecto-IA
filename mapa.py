@@ -64,7 +64,7 @@ class GameEnvironment:
         g = min(self.enemies,
             key=lambda e: abs(e['pos'][0] - x) + abs(e['pos'][1] - y)) #guardia más cercano al infiltrado
         rel = (g['pos'][0] - x, g['pos'][1] - y) #¿cómo de cerca está el guardia del infiltrado?
-        return (x, y, rel)
+        return (x, y, rel, g['dir'])
 
     def reset(self):
         self.infiltrado.reset()
@@ -262,7 +262,6 @@ class GameEnvironment:
                 pygame.K_SPACE: 4}
         
         running = True
-        self.guardar_inicio()  # Guardar el estado inicial de los enemigos
         self.vision_cells = self.calculate_vision_cones()  # Calcular la visión inicial de los enemigos
         resultado = CONTINUA  # Estado inicial del juego
 
