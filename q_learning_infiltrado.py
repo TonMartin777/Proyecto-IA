@@ -67,3 +67,62 @@ class QLearningAgent:
             if done: break
 
         return path, resultado == VICTORIA
+
+    # función que evalúa 
+    # De nuevo, los valores puede que haya que cambiarlos
+    def evaluate(self, env, num_eps = 100, max_steps = 200):
+        return
+
+    # función que entrena al agente usando Q-learning
+    # para evaluar la convergencia hay dos métodos: greedy y delta
+    # 
+    def train(self, env, num_eps = 1000, max_steps = 200, convergence = "greedy", seed = None):
+        if convergence not in ("greedy", "delta"):
+            raise ValueError("convergence debe ser 'greedy' o 'delta'")
+        
+        if seed is not None:
+            random.seed(seed)
+
+        steps_per_episode = []
+        converged = False
+        stable = 0 # número de episodios consecutivos que ha convergido
+        last_path = None
+
+        for ep in range(num_eps):
+            state = env.reset()
+            max_delta = 0.0
+
+            for t in range(max_steps):
+                row = self.q_row(state)
+                if not row: break 
+
+                action = self.choose_action(state)
+                next_state, reward, done, resultado = env.step(action)
+
+                max_delta = max(max_delta, self.update(state, action, reward, next_state, done))
+                total_reward += reward
+                state = next_state
+                if done: break
+
+            steps_per_episode.append(t + 1)
+
+            # -- convergencia --
+            if convergence == "delta":
+                if max_delta < self.delta:
+                    stable = stable + 1
+                else: 
+                    stable = 0
+            else:
+                path, win = self.greedy_path(env, max_steps)
+                if win and path == last_path:
+                    stable = stable + 1
+                else:
+                    stable = 0
+
+                last_path = path if win else None
+
+            if stable >= self.patience:
+                converged = True
+                break
+
+        return steps_per_episode, ep + 1, converged
