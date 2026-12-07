@@ -37,7 +37,7 @@ class QLearningAgent:
             return int(np.argmax(row))
 
         best = np.flatnonzero(row == row.max())
-        return int(np.random.choice(best))
+        return int(random.choice(best))
 
     # función que actualiza la Q-table usando la ecuación de Bellman
     def update(self, state, action, reward, next_state, done):
@@ -46,7 +46,7 @@ class QLearningAgent:
             target = reward
         else:
             next_row = self.q_row(next_state)
-            target = reward + self.gamma * max(next_row)
+            target = reward + self.gamma * next_row.max()
         
         old = row[action]
         row[action] = old + self.alfa*(target - old)
@@ -64,18 +64,13 @@ class QLearningAgent:
             action = self.choose_action(state, greedy = True)
             next_state, reward, done, resultado = env.step(action)
             path.append(next_state)
+            state = next_state
             if done: break
 
         return path, resultado == VICTORIA
 
-    # función que evalúa 
-    # De nuevo, los valores puede que haya que cambiarlos
-    def evaluate(self, env, num_eps = 100, max_steps = 200):
-        return
-
     # función que entrena al agente usando Q-learning
     # para evaluar la convergencia hay dos métodos: greedy y delta
-    # 
     def train(self, env, num_eps = 1000, max_steps = 200, convergence = "greedy", seed = None):
         if convergence not in ("greedy", "delta"):
             raise ValueError("convergence debe ser 'greedy' o 'delta'")
@@ -94,15 +89,18 @@ class QLearningAgent:
 
             for t in range(max_steps):
                 row = self.q_row(state)
-                if not row: break 
+                wins = 0
 
                 action = self.choose_action(state)
                 next_state, reward, done, resultado = env.step(action)
 
                 max_delta = max(max_delta, self.update(state, action, reward, next_state, done))
-                total_reward += reward
                 state = next_state
-                if done: break
+                if done:
+                    if resultado == VICTORIA:
+                        wins += 1
+                     
+                    break
 
             steps_per_episode.append(t + 1)
 
@@ -125,4 +123,4 @@ class QLearningAgent:
                 converged = True
                 break
 
-        return steps_per_episode, ep + 1, converged
+        return steps_per_episode, ep + 1, converged, wins

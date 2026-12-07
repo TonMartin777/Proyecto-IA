@@ -35,6 +35,11 @@ class GameEnvironment:
         self.enemies = []
         self._enemigos_inicio = []
         self.vision_cells = set()  
+        self._vision_cache = {}  
+        self.view_radius = 18
+
+    def set_view_radius(self, radius):
+        self.view_radius = radius
 
     def set_agent(self, x, y):
         self.infiltrado = Infiltrado(x, y)
@@ -61,10 +66,7 @@ class GameEnvironment:
 
     def get_estado(self):
         x, y = self.infiltrado.pos
-        g = min(self.enemies,
-            key=lambda e: abs(e['pos'][0] - x) + abs(e['pos'][1] - y)) #guardia más cercano al infiltrado
-        rel = (g['pos'][0] - x, g['pos'][1] - y) #¿cómo de cerca está el guardia del infiltrado?
-        return (x, y, rel, g['dir'])
+        return (x, y, tuple((e['pos'], e['dir']) for e in self.enemies))
 
     def reset(self):
         self.infiltrado.reset()
@@ -94,7 +96,7 @@ class GameEnvironment:
                 y0 += sy
         return True
 
-    def calculate_vision_cones(self):
+    def _compute_vision_cones(self):
         vision_cells = set()
         VIEW_RADIUS = 18
         FOV_ANGLE = math.radians(60) 
@@ -130,6 +132,12 @@ class GameEnvironment:
                                 if self.has_line_of_sight(ex, ey, x, y):
                                     vision_cells.add((x, y))
         return vision_cells
+
+    def calculate_vision_cones(self):
+        key = tuple((e['pos'], e['dir']) for e in self.enemies)
+        if key not in self._vision_cache:
+            self._vision_cache[key] = self._compute_vision_cones()
+        return self._vision_cache[key]
 
     def heuristic(self, a, b):
         #Distancia de Chebyshev
@@ -247,7 +255,7 @@ class GameEnvironment:
                 enemy['path'] = []
 
 
-    def run_simulation(self):
+    def run_simulation(self, agent = None):
         pygame.init()
         ancho = self.width * CELL_SIZE
         alto = self.height * CELL_SIZE
@@ -270,9 +278,14 @@ class GameEnvironment:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
-                elif event.type == pygame.KEYDOWN and event.key in TECLAS and resultado == CONTINUA:
+                elif agent is None and event.type == pygame.KEYDOWN and event.key in TECLAS and resultado == CONTINUA:
                     _, _, _, resultado = self.step(TECLAS[event.key])
 
+            if agent is not None and resultado == CONTINUA:
+                accion = agent.choose_action(self.get_estado(), greedy=True)
+                _, _, _, resultado = self.step(accion)
+                pygame.time.wait(100)
+            
             screen.fill(WHITE)
             vision_surface.fill((0, 0, 0, 0))
             
@@ -338,10 +351,14 @@ class GameEnvironment:
         if 0 <= nx < self.width and 0 <= ny < self.height and (nx, ny) not in self.obstacles:
             self.infiltrado.pos = (nx, ny)
 
+    def manhattan(self, a, b):
+        return abs(a[0] - b[0]) + abs(a[1] - b[1])
     
 
     def step(self, accion):
+        d_antes = self.manhattan(self.infiltrado.pos, self.goal_pos)
         self.mover_infiltrado(accion)
+        d_despues = self.manhattan(self.infiltrado.pos, self.goal_pos)
         self.update_enemy_patrols()
         self.vision_cells = self.calculate_vision_cones()
 
@@ -351,7 +368,9 @@ class GameEnvironment:
         if self.infiltrado.pos == self.goal_pos:
             return self.get_estado(), 100, True, VICTORIA
 
-        return self.get_estado(), -1, False, CONTINUA
+        #d_antes - d_despues permite tener una mejor idea de lo cerca que se está de 
+        # la meta, aunque no es perfecto. Se puede ajustar el valor de recompensa según se desee.
+        return self.get_estado(), -1 + (d_antes - d_despues), False, CONTINUA
 
 
 def crear_mapa_mediano():
@@ -411,7 +430,3 @@ def crear_mapa_pequeno():
     env.guardar_inicio()
 
     return env
-
-if __name__ == "__main__":
-    env = crear_mapa_pequeno()
-    env.run_simulation()
