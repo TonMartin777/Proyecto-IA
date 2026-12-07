@@ -249,11 +249,13 @@ class GameEnvironment:
 
     def run_simulation(self):
         pygame.init()
-        screen = pygame.display.set_mode((WIDTH, HEIGHT))
+        ancho = self.width * CELL_SIZE
+        alto = self.height * CELL_SIZE
+        screen = pygame.display.set_mode((ancho, alto))
         titulo = "Simulador de Sigilo - Patrullas Dinámicas"
         pygame.display.set_caption(titulo)
         clock = pygame.time.Clock()
-        vision_surface = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        vision_surface = pygame.Surface((ancho, alto), pygame.SRCALPHA)
 
         TECLAS = {pygame.K_UP: 0, pygame.K_DOWN: 1,
                 pygame.K_LEFT: 2, pygame.K_RIGHT: 3,
@@ -353,7 +355,7 @@ class GameEnvironment:
         return self.get_estado(), -1, False, CONTINUA
 
 
-if __name__ == "__main__":
+def crear_mapa_mediano():
     env = GameEnvironment(COLS, ROWS)
     
     # --- CREACIÓN DEL ESCENARIO A GRAN ESCALA (60x30) ---
@@ -385,4 +387,32 @@ if __name__ == "__main__":
     env.add_enemy(54, 22, dx=0, dy=1)
 
     env.guardar_inicio()
+
+    return env
+
+def crear_mapa_pequeno():
+    env = GameEnvironment(20, 15)
+    
+    env.add_obstacle_rect(5, 3, 5, 3)
+    env.add_obstacle_rect(8, 7, 5, 4)
+    
+    env.set_agent(2, 2)
+    env.set_goal(15, 9)
+    
+    # --- PATRULLAS ---
+    # Patrulla horizontal de lado a lado
+    env.add_enemy(3, 3, dx=0, dy=1, patrol_route=[(3, 3), (3, 13)])    
+
+    # Patrulla horizontal por la parte baja, bajo los muros
+    env.add_enemy(3, 12, dx=1, dy=0, patrol_route=[(3, 12), (17, 12)])
+    
+    # Guardias estáticos (sin ruta)
+    env.add_enemy(17, 4, dx=-1, dy=0)
+
+    env.guardar_inicio()
+
+    return env
+
+if __name__ == "__main__":
+    env = crear_mapa_pequeno()
     env.run_simulation()
