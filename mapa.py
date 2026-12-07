@@ -145,6 +145,21 @@ class GameEnvironment:
                 enemy['pos'] = (next_x, next_y)
                 enemy['dir'] = (dx, dy) # La visión se alinea con el movimiento
 
+    # función que mueve al agente una casilla según la flecha pulsada, si no hay obstáculo ni borde
+    def move_agent(self, key):
+        directions = {
+            pygame.K_UP: (0, -1),
+            pygame.K_DOWN: (0, 1),
+            pygame.K_LEFT: (-1, 0),
+            pygame.K_RIGHT: (1, 0),
+        }
+        if key not in directions or self.agent_pos is None:
+            return
+        dx, dy = directions[key]
+        next_x, next_y = self.agent_pos[0] + dx, self.agent_pos[1] + dy
+        if 0 <= next_x < self.width and 0 <= next_y < self.height and (next_x, next_y) not in self.obstacles:
+            self.agent_pos = (next_x, next_y)
+
     # función principal que ejecuta la simulación del entorno con Pygame
     def run_simulation(self):
         pygame.init()
@@ -161,6 +176,8 @@ class GameEnvironment:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
+                elif event.type == pygame.KEYDOWN:
+                    self.move_agent(event.key)
 
             current_time = pygame.time.get_ticks()
             if current_time - last_turn_time > turn_delay:
