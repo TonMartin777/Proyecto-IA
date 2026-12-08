@@ -7,11 +7,13 @@ class QLearningAgent:
     # los valores habrá que cambiarlos
     # patience es el número de episodios que tiene que converger para considerar que ha convergido
     # delta es el valor mínimo de cambio en la Q-table para considerar que ha convergido
-    def __init__(self, n_actions = 5, alfa = 0.1, gamma = 0.9, epsilon = 0.1, patience = 50, delta = 1e-2):
+    def __init__(self, n_actions = 5, alfa = 0.3, gamma = 0.99, epsilon = 1.0, epsilon_min=0.05, epsilon_decay=0.9995, patience = 50, delta = 1e-2):
         self.n_actions = n_actions
         self.alfa = alfa
         self.gamma = gamma
         self.epsilon = epsilon
+        self.epsilon_min = epsilon_min
+        self.epsilon_decay = epsilon_decay
         self.patience = patience
         self.delta = delta
         self.q_table = {}
@@ -71,7 +73,7 @@ class QLearningAgent:
 
     # función que entrena al agente usando Q-learning
     # para evaluar la convergencia hay dos métodos: greedy y delta
-    def train(self, env, num_eps = 1000, max_steps = 200, convergence = "greedy", seed = None):
+    def train(self, env, num_eps = 5000, max_steps = 100, convergence = "greedy", seed = None):
         if convergence not in ("greedy", "delta"):
             raise ValueError("convergence debe ser 'greedy' o 'delta'")
         
@@ -82,41 +84,37 @@ class QLearningAgent:
         converged = False
         stable = 0 # número de episodios consecutivos que ha convergido
         last_path = None
+        wins = 0
 
         for ep in range(num_eps):
             state = env.reset()
             max_delta = 0.0
 
             for t in range(max_steps):
-                row = self.q_row(state)
-                wins = 0
-
                 action = self.choose_action(state)
                 next_state, reward, done, resultado = env.step(action)
-
                 max_delta = max(max_delta, self.update(state, action, reward, next_state, done))
                 state = next_state
                 if done:
                     if resultado == VICTORIA:
                         wins += 1
-                     
                     break
 
             steps_per_episode.append(t + 1)
 
+            # Muestra el progreso en terminal, para asegurarnos de que esta avanzando
+            if (ep + 1) % 1000 == 0:
+                print(f"Episodio {ep + 1}/{num_eps} | Victorias: {wins} | Epsilon: {self.epsilon:.3f}")
+
             # -- convergencia --
             if convergence == "delta":
-                if max_delta < self.delta:
-                    stable = stable + 1
-                else: 
-                    stable = 0
+                stable = stable + 1 if max_delta < self.delta else 0
             else:
                 path, win = self.greedy_path(env, max_steps)
                 if win and path == last_path:
                     stable = stable + 1
                 else:
                     stable = 0
-
                 last_path = path if win else None
 
             if stable >= self.patience:

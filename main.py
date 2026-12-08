@@ -34,10 +34,10 @@ if __name__ == "__main__":
     env.set_view_radius(6)
 
     hay_sol = hay_solucion(env)
-    print("Pasos mínimos con solución:", hay_solucion(env))
+    print("Pasos mínimos con solución:", hay_sol)
 
-    agent = QLearningAgent(alfa=0.1, gamma=0.99, epsilon=0.3)
-    steps, n_ep, converged, wins = agent.train(env, num_eps=20000, max_steps = 60, convergence="greedy", seed=0)
+    agent = QLearningAgent(alfa=0.3, gamma=0.99, epsilon=1.0, epsilon_min=0.05, epsilon_decay=0.999)   
+    steps, n_ep, converged, wins = agent.train(env, num_eps=5000, max_steps = 80, convergence="greedy", seed=0)
 
     print("Episodios:", n_ep, "| converge:", converged)
     print("Victorias:", wins)

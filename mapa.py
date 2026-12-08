@@ -4,6 +4,7 @@ import sys
 import math
 import copy
 
+from collections import deque
 from infiltrado import Infiltrado
 
 # --- CONFIGURACIÓN GRÁFICA ---
@@ -31,21 +32,24 @@ class GameEnvironment:
         self.height = height
         self.infiltrado = None
         self.goal_pos = None
-        self.obstacles = []
+        self.obstacles = set()
         self.enemies = []
         self._enemigos_inicio = []
         self.vision_cells = set()  
         self._vision_cache = {}  
         self.view_radius = 18
+        self.dist_bfs = {}
 
     def set_view_radius(self, radius):
         self.view_radius = radius
+        self._vision_cache.clear()
 
     def set_agent(self, x, y):
         self.infiltrado = Infiltrado(x, y)
 
     def set_goal(self, x, y):
         self.goal_pos = (x, y)
+        self._precalcular_bfs()
 
     def add_enemy(self, x, y, dx=0, dy=1, patrol_route=None):
         self.enemies.append({
@@ -58,8 +62,22 @@ class GameEnvironment:
     def add_obstacle_rect(self, start_x, start_y, width, height):
         for x in range(start_x, start_x + width):
             for y in range(start_y, start_y + height):
-                if (x, y) not in self.obstacles:
-                    self.obstacles.append((x, y))
+                self.obstacles.add((x, y))
+        if self.goal_pos:
+            self._precalcular_bfs()
+
+    def _precalcular_bfs(self):
+        self.dist_bfs = {self.goal_pos: 0}
+        cola = deque([self.goal_pos])
+        while cola:
+            cx, cy = cola.popleft()
+            d = self.dist_bfs[(cx, cy)]
+            for dx, dy in [(0, -1), (0, 1), (-1, 0), (1, 0)]:
+                nx, ny = cx + dx, cy + dy
+                if 0 <= nx < self.width and 0 <= ny < self.height:
+                    if (nx, ny) not in self.obstacles and (nx, ny) not in self.dist_bfs:
+                        self.dist_bfs[(nx, ny)] = d + 1
+                        cola.append((nx, ny))
 
     def guardar_inicio(self):
         self._enemigos_inicio = copy.deepcopy(self.enemies)
@@ -98,7 +116,7 @@ class GameEnvironment:
 
     def _compute_vision_cones(self):
         vision_cells = set()
-        VIEW_RADIUS = 18
+        VIEW_RADIUS = self.view_radius
         FOV_ANGLE = math.radians(60) 
         HALF_FOV = FOV_ANGLE / 2
 
@@ -356,9 +374,9 @@ class GameEnvironment:
     
 
     def step(self, accion):
-        d_antes = self.manhattan(self.infiltrado.pos, self.goal_pos)
+        d_antes = self.dist_bfs.get(self.infiltrado.pos, 999)
         self.mover_infiltrado(accion)
-        d_despues = self.manhattan(self.infiltrado.pos, self.goal_pos)
+        d_despues = self.dist_bfs.get(self.infiltrado.pos, 999)
         self.update_enemy_patrols()
         self.vision_cells = self.calculate_vision_cones()
 
