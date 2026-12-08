@@ -1,6 +1,8 @@
 # main.py
 from mapa import crear_mapa_pequeno
 from q_learning_infiltrado import QLearningAgent
+import salvaGuardar
+from os import path
 
 def hay_solucion(env, T=300):
     # visión de cada instante, simulando solo a los guardias
@@ -36,10 +38,25 @@ if __name__ == "__main__":
     hay_sol = hay_solucion(env)
     print("Pasos mínimos con solución:", hay_sol)
 
-    agent = QLearningAgent(alfa=0.3, gamma=0.99, epsilon=1.0, epsilon_min=0.05, epsilon_decay=0.999)   
-    steps, n_ep, converged, wins = agent.train(env, num_eps=5000, max_steps = 80, convergence="greedy", seed=0)
+    recuperar_agente, guardar_agente = True, True
 
-    print("Episodios:", n_ep, "| converge:", converged)
+    if recuperar_agente and path.exists("agent.pkl"):
+        (eps_total, agent) = salvaGuardar.recuperarObjeto("agent")
+    else:
+        eps_total = 0
+        agent = QLearningAgent(alfa=0.3, gamma=0.99, epsilon=1.0, epsilon_min=0.05, epsilon_decay=0.999) 
+
+    # Limite de episodios nuevos
+    num_eps_add = 5000
+    steps, n_ep, converged, wins = agent.train(env, num_eps_add, max_steps = 80, convergence="greedy", seed=0)
+
+    # Añadimos la cantidad de episodios nuevos ejecutados
+    eps_total += n_ep
+
+    if guardar_agente:
+        salvaGuardar.guardarObjeto((eps_total, agent), "agent")
+
+    print("Episodios:", eps_total, "| converge:", converged)
     print("Victorias:", wins)
 
     path, win = agent.greedy_path(env)

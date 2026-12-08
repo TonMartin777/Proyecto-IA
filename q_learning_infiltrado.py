@@ -71,9 +71,14 @@ class QLearningAgent:
 
         return path, resultado == VICTORIA
 
-    # función que entrena al agente usando Q-learning
-    # para evaluar la convergencia hay dos métodos: greedy y delta
+    # 
+    # 
     def train(self, env, num_eps = 5000, max_steps = 100, convergence = "greedy", seed = None):
+        """ 
+        función que entrena al agente usando Q-learning \n
+        Para evaluar la convergencia hay dos métodos: greedy y delta 
+        """
+
         if convergence not in ("greedy", "delta"):
             raise ValueError("convergence debe ser 'greedy' o 'delta'")
         
