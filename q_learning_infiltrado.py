@@ -101,6 +101,7 @@ class QLearningAgent:
                     break
 
             steps_per_episode.append(t + 1)
+            self.epsilon = max(self.epsilon_min, self.epsilon * self.epsilon_decay)
 
             # Muestra el progreso en terminal, para asegurarnos de que esta avanzando
             if (ep + 1) % 1000 == 0:
