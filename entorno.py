@@ -39,10 +39,14 @@ class GameEnvironment:
         self._vision_cache = {}  
         self.view_radius = 18
         self.dist_bfs = {}
+        self.guard_ai = None
 
     def set_view_radius(self, radius):
         self.view_radius = radius
         self._vision_cache.clear()
+
+    def set_guard_ai(self, guard_ai):
+        self.guard_ai = guard_ai
 
     def set_agent(self, x, y):
         self.infiltrado = Infiltrado(x, y)
@@ -84,7 +88,24 @@ class GameEnvironment:
 
     def get_estado(self):
         x, y = self.infiltrado.pos
-        return (x, y, tuple((e['pos'], e['dir']) for e in self.enemies))
+
+        peligro_cerca = tuple(
+            (x + dx, y + dy) in self.vision_cells
+            for dx, dy in [(0, -1), (0, 1), (-1, 0), (1, 0)]
+        )
+
+        guardia_cerca = None
+        min_dist = 11
+        for e in self.enemies:
+            ex, ey = e['pos']
+            d = abs(ex - x) + abs(ey - y)
+            if d < min_dist:
+                min_dist = d
+                dx = 0 if ex == x else (1 if ex > x else -1)
+                dy = 0 if ey == y else (1 if ey > y else -1)
+                guardia_cerca = (dx, dy)
+
+        return (x, y, peligro_cerca, guardia_cerca)
 
     def reset(self):
         self.infiltrado.reset()
@@ -157,121 +178,11 @@ class GameEnvironment:
             self._vision_cache[key] = self._compute_vision_cones()
         return self._vision_cache[key]
 
-    def heuristic(self, a, b):
-        #Distancia de Chebyshev
-        return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
-
-    def astar(self, start, goal):
-        # Devuelve la lista de celdas desde start (sin incluirla) hasta goal (incluida).
-        # Devuelve None si no existe camino.
-        import heapq
-
-        if start == goal:
-            return []
-
-        # Un set permite comprobar muros en tiempo constante
-        walls = set(self.obstacles)
-
-        def walkable(x, y):
-            return 0 <= x < self.width and 0 <= y < self.height and (x, y) not in walls
-
-        if not walkable(*goal):
-            return None
-
-        # Movimientos posibles: (dx, dy, coste)
-        moves = [
-            (1, 0, 1), (-1, 0, 1), (0, 1, 1), (0, -1, 1),
-            (1, 1, 1), (1, -1, 1),
-            (-1, 1, 1), (-1, -1, 1)
-        ]
-
-        # Cola de prioridad con tuplas (f, g, celda): f = g + heurística
-        open_heap = [(self.heuristic(start, goal), 0, start)]
-        #Dicccionario para reconstruir el camino
-        came_from = {}
-        #Diccionario con el mejor coste conocido para llegar a una celda
-        g_score = {start: 0}
-        #Celdas exploradas del todo
-        closed = set()
-
-        while open_heap:
-            _, g, current = heapq.heappop(open_heap)
-
-            if current in closed:
-                continue
-
-            # Si llegamos a la meta, reconstruimos el camino hacia atrás
-            if current == goal:
-                path = []
-                while current != start:
-                    path.append(current)
-                    current = came_from[current]
-                path.reverse()
-                return path
-
-            closed.add(current)
-            cx, cy = current
-
-            for dx, dy, cost in moves:
-                nx, ny = cx + dx, cy + dy
-
-                if not walkable(nx, ny) or (nx, ny) in closed:
-                    continue
-
-                # En diagonal, las dos celdas laterales deben estar libres
-                # para no "cortar la esquina" de un muro
-                if dx != 0 and dy != 0:
-                    if not walkable(cx + dx, cy) or not walkable(cx, cy + dy):
-                        continue
-
-                new_g = g + cost
-                if new_g < g_score.get((nx, ny), float('inf')):
-                    g_score[(nx, ny)] = new_g
-                    came_from[(nx, ny)] = current
-                    heapq.heappush(open_heap, (new_g + self.heuristic((nx, ny), goal), new_g, (nx, ny)))
-
-        return None
-
     def update_enemy_patrols(self):
+        if self.guard_ai is None:
+            return
         for enemy in self.enemies:
-            if not enemy['patrol_route']:
-                continue # Si no tiene ruta de patrulla, se queda quieto (puede rotar si se desea)
-
-            route = enemy['patrol_route']
-
-            # Camino pendiente calculado por A*, si no existe crea la clave del diccionario con un camino vacío
-            path = enemy.setdefault('path', [])
-
-            # Si no queda camino, se busca el siguiente punto de la ruta y se calcula con A*
-            if not path:
-                for _ in range(len(route)):
-                    # Si el enemigo ya está en el punto destino, cambia al siguiente punto
-                    if enemy['pos'] == route[enemy['patrol_index']]:
-                        enemy['patrol_index'] = (enemy['patrol_index'] + 1) % len(route)
-
-                    new_path = self.astar(enemy['pos'], route[enemy['patrol_index']])
-                    if new_path:
-                        enemy['path'] = path = new_path
-                        break
-
-                    # Si el punto es inalcanzable, se prueba con el siguiente de la ruta
-                    enemy['patrol_index'] = (enemy['patrol_index'] + 1) % len(route)
-
-            if not path:
-                continue
-
-            # Siguiente paso del camino
-            next_x, next_y = path[0]
-            ex, ey = enemy['pos']
-
-            # Verificar que el paso sigue siendo válido; si no, se recalcula el camino en el próximo turno
-            if 0 <= next_x < self.width and 0 <= next_y < self.height and (next_x, next_y) not in self.obstacles:
-                path.pop(0)
-                enemy['dir'] = (next_x - ex, next_y - ey) # La visión se alinea con el movimiento
-                enemy['pos'] = (next_x, next_y)
-            else:
-                enemy['path'] = []
-
+            self.guard_ai.mover(enemy, self)
 
     def run_simulation(self, agent = None):
         pygame.init()
@@ -288,6 +199,7 @@ class GameEnvironment:
                 pygame.K_SPACE: 4}
         
         running = True
+        self.reset()
         self.vision_cells = self.calculate_vision_cones()  # Calcular la visión inicial de los enemigos
         resultado = CONTINUA  # Estado inicial del juego
 
@@ -388,63 +300,4 @@ class GameEnvironment:
 
         #d_antes - d_despues permite tener una mejor idea de lo cerca que se está de 
         # la meta, aunque no es perfecto. Se puede ajustar el valor de recompensa según se desee.
-        return self.get_estado(), -1 + (d_antes - d_despues), False, CONTINUA
-
-
-def crear_mapa_mediano():
-    env = GameEnvironment(COLS, ROWS)
-    
-    # --- CREACIÓN DEL ESCENARIO A GRAN ESCALA (60x30) ---
-    env.add_obstacle_rect(5, 5, 15, 5)
-    env.add_obstacle_rect(5, 15, 5, 10)
-    env.add_obstacle_rect(25, 5, 10, 20)
-    env.add_obstacle_rect(40, 10, 15, 5)
-    env.add_obstacle_rect(45, 20, 5, 8)
-    env.add_obstacle_rect(15, 20, 5, 5)
-    
-    env.set_agent(2, 2)
-    env.set_goal(57, 27)
-    
-    # --- PATRULLAS ENEMIGAS ---
-    # Patrulla horizontal de lado a lado
-    env.add_enemy(22, 10, dx=0, dy=1, patrol_route=[(22, 10), (22, 25), (22, 10)])    
-    
-    # Patrulla a lo largo de un pasillo ancho
-    env.add_enemy(48, 5, dx=-1, dy=0, patrol_route=[(48, 5), (38, 5), (48, 5)])  
-    
-    # Patrulla vertical entre edificios
-    env.add_enemy(37, 15, dx=0, dy=-1, patrol_route=[(37, 15), (37, 28), (37, 15)]) 
-    
-    # Patrulla cerca de la zona final
-    env.add_enemy(30, 27, dx=-1, dy=0, patrol_route=[(30, 27), (15, 27), (30, 27)]) 
-    
-    # Guardias estáticos (sin ruta, solo vigilan una dirección)
-    env.add_enemy(8, 27, dx=1, dy=0)
-    env.add_enemy(54, 22, dx=0, dy=1)
-
-    env.guardar_inicio()
-
-    return env
-
-def crear_mapa_pequeno():
-    env = GameEnvironment(20, 15)
-    
-    env.add_obstacle_rect(5, 3, 5, 3)
-    env.add_obstacle_rect(8, 7, 5, 4)
-    
-    env.set_agent(2, 2)
-    env.set_goal(15, 9)
-    
-    # --- PATRULLAS ---
-    # Patrulla horizontal de lado a lado
-    env.add_enemy(3, 3, dx=0, dy=1, patrol_route=[(3, 3), (3, 13)])    
-
-    # Patrulla horizontal por la parte baja, bajo los muros
-    env.add_enemy(3, 12, dx=1, dy=0, patrol_route=[(3, 12), (17, 12)])
-    
-    # Guardias estáticos (sin ruta)
-    env.add_enemy(17, 4, dx=-1, dy=0)
-
-    env.guardar_inicio()
-
-    return env
+        return self.get_estado(), -0.5 + (d_antes - d_despues), False, CONTINUA

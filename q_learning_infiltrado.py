@@ -1,7 +1,7 @@
 import random
 import numpy as np
 
-from mapa import CONTINUA, VICTORIA, DERROTA
+from entorno import CONTINUA, VICTORIA, DERROTA
 
 class QLearningAgent:
     # los valores habrá que cambiarlos
