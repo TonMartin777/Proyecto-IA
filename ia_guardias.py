@@ -1,4 +1,8 @@
 import heapq
+import numpy as np
+import random
+from entorno import VICTORIA, DERROTA, CONTINUA
+
 
 class GuardiaAStar:
     def heuristic(self, a, b):
@@ -79,8 +83,124 @@ class GuardiaEstatico:
     def mover(self, enemy, env):
         pass
 
+""" El q-learning escoge el waypoint destino"""
+class GuardiaQLearning(GuardiaAStar):
 
+    def __init__(self, alfa=0.1, gamma=0.95, epsilon=1.0, epsilon_min=0.05,
+                epsilon_decay=0.999, coste_paso=-0.1, entrenando=False):
+        self.alfa = alfa
+        self.gamma = gamma
+        self.epsilon = epsilon
+        self.epsilon_min = epsilon_min
+        self.epsilon_decay = epsilon_decay
+        self.coste_paso = coste_paso
+        self.entrenando = entrenando
+        self.q = {}
+        self.wps = None
+
+    """función para la inicialización del estado en la tabla a ceros"""
+    def q_row(self, s):
+        if s not in self.q:
+            self.q[s] = np.zeros(len(self.wps))
+        return self.q[s]
+
+    """función que construye la lista de waypoints, si el guardia no tiene
+     uno asignado, le pone el más cercano a su posición inicial """
+    def _init(self, enemy, env):
+        if self.wps is None:
+            self.wps = sorted({p for e in env.enemies for p in e['patrol_route']})
+        if 'wp' not in enemy:    # waypoint más cercano a su posición inicial
+            pos = enemy['pos']
+            enemy['wp'] = min(range(len(self.wps)),
+                              key=lambda i: env.manhattan(pos, self.wps[i]))
+            enemy['pend'] = None
+
+    """función de política de decisión"""
+    def choose_action(self, s):
+        row = self.q_row(s)
+        if self.entrenando and random.random() < self.epsilon:
+            return random.randrange(len(self.wps))
+        return int(random.choice(np.flatnonzero(row == row.max())))
+
+    """actualiza Q-table"""
+    def update(self, enemy, s_next, recompensa_final=0.0, done=False):
+        p = enemy.get('pend')
+        if p is None or not self.entrenando:
+            return
+        R = p['R'] + recompensa_final
+        if done:
+            target = R
+        else:
+            target = R + self.gamma ** p['k'] * self.q_row(s_next).max()
+        row = self.q_row(p['s'])
+        row[p['a']] += self.alfa * (target - row[p['a']])
+
+    """función para mover el guardia:
+        - si no tiene ruta: no hace nada
+        - si no tiene path: ha llegado al destino y elige un nuevo waypoint """
+    def mover(self, enemy, env):
+        if not enemy['patrol_route']:
+            return                                   # guardia estático
+        self._init(enemy, env)
+
+        if not enemy.get('path'):                    # ha llegado: decide nuevo destino
+            s = (enemy['id'], enemy['wp'])
+            self.update(enemy, s)               # cierra la decisión anterior
+            a = self.choose_action(s)
+            enemy['wp'] = a
+            enemy['pend'] = {'s': s, 'a': a, 'R': 0.0, 'k': 0}
+            enemy['path'] = self.astar(env, enemy['pos'], self.wps[a]) or []
+
+        p = enemy['pend']
+        p['R'] += self.coste_paso
+        p['k'] += 1
+
+        path = enemy['path']
+        if not path:
+            return
+        nx, ny = path[0]
+        ex, ey = enemy['pos']
+        if (nx, ny) in env.obstacles:
+            enemy['path'] = []
+            return
+        path.pop(0)
+        enemy['dir'] = (nx - ex, ny - ey)
+        enemy['pos'] = (nx, ny)
+
+    """función que llama el entorno al acabar la partida"""
+    def fin_episodio(self, env, resultado):
+        # DERROTA = capturaron al infiltrado (bien para los guardias)
+        r = {DERROTA: 100.0, VICTORIA: -100.0}.get(resultado, 0.0)
+        for e in env.enemies:
+            if e.get('pend') is not None:
+                self.update(e, None, r, done=True)
+                e['pend'] = None
+        if self.entrenando:
+            self.epsilon = max(self.epsilon_min, self.epsilon * self.epsilon_decay)
+
+    """función para entrenar el agente"""
+    def train(self, env, infiltrado, num_eps=3000, max_steps=80):
+        self.entrenando = True
+        env.set_guard_ai(self)
+        capturas = 0
+        for ep in range(num_eps):
+            estado = env.reset()
+            resultado = CONTINUA
+            for _ in range(max_steps):
+                accion = infiltrado.choose_action(estado, greedy=True)
+                estado, _, done, resultado = env.step(accion)
+                if done:
+                    break
+            if resultado == CONTINUA:          # timeout: cierra la decisión pendiente
+                self.fin_episodio(env, CONTINUA)
+            capturas += resultado == DERROTA
+            if (ep + 1) % 500 == 0:
+                print(f"Ep {ep+1}/{num_eps} | capturas: {capturas} | eps: {self.epsilon:.3f}")
+        self.entrenando = False
+        return capturas
+    
 IA_GUARDIAS = {
     "astar": GuardiaAStar,
     "estatico": GuardiaEstatico,
+    "qlearning": GuardiaQLearning,
 }

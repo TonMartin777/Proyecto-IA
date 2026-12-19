@@ -40,6 +40,7 @@ class GameEnvironment:
         self.view_radius = 18
         self.dist_bfs = {}
         self.guard_ai = None
+        self.pasos = 0
 
     def set_view_radius(self, radius):
         self.view_radius = radius
@@ -57,6 +58,7 @@ class GameEnvironment:
 
     def add_enemy(self, x, y, dx=0, dy=1, patrol_route=None):
         self.enemies.append({
+            'id': len(self.enemies),
             'pos': (x, y), 
             'dir': (dx, dy),
             'patrol_route': patrol_route if patrol_route else [],
@@ -109,6 +111,7 @@ class GameEnvironment:
 
     def reset(self):
         self.infiltrado.reset()
+        self.pasos = 0
         self.enemies = copy.deepcopy(self._enemigos_inicio)
         self.vision_cells = self.calculate_vision_cones()
         return self.get_estado()
@@ -291,13 +294,20 @@ class GameEnvironment:
         d_despues = self.dist_bfs.get(self.infiltrado.pos, 999)
         self.update_enemy_patrols()
         self.vision_cells = self.calculate_vision_cones()
+        self.pasos += 1
 
         if self.infiltrado.pos in self.vision_cells:
             self.infiltrado.capturado = True
+            self._avisar_fin(DERROTA)
             return self.get_estado(), -100, True, DERROTA
         if self.infiltrado.pos == self.goal_pos:
+            self._avisar_fin(VICTORIA)
             return self.get_estado(), 100, True, VICTORIA
 
         #d_antes - d_despues permite tener una mejor idea de lo cerca que se está de 
         # la meta, aunque no es perfecto. Se puede ajustar el valor de recompensa según se desee.
         return self.get_estado(), -0.5 + (d_antes - d_despues), False, CONTINUA
+
+    def _avisar_fin(self, resultado):
+        if hasattr(self.guard_ai, 'fin_episodio'):
+            self.guard_ai.fin_episodio(self, resultado)

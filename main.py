@@ -1,5 +1,6 @@
 import os
 import random
+import sys
 import salvaGuardar
 from mapas import MAPAS
 from ia_guardias import IA_GUARDIAS
@@ -61,8 +62,36 @@ if __name__ == "__main__":
     radio = pedir_int("\nRadio de visión de los guardias", 6)
 
     env = MAPAS[mapa_nombre]()
-    env.set_guard_ai(IA_GUARDIAS[guardia_nombre]())
     env.set_view_radius(radio)
+
+
+    if guardia_nombre == "qlearning":
+        ruta_g = f"saves/guardias_{mapa_nombre}_r{radio}"
+        if os.path.exists(ruta_g + ".pkl"):
+            modo_g = elegir_opcion("Guardias guardados",
+                                ["Usar tal cual", "Seguir entrenando", "Entrenar desde cero"])
+        else:
+            modo_g = "Entrenar desde cero"
+
+        if modo_g == "Usar tal cual" or modo_g == "Seguir entrenando":
+            guardia = salvaGuardar.recuperarObjeto(ruta_g)
+        else:
+            guardia = IA_GUARDIAS["qlearning"]()
+
+        if modo_g != "Usar tal cual":
+            ruta_inf = f"saves/{mapa_nombre}_astar_r{radio}"
+            if not os.path.exists(ruta_inf + ".pkl"):
+                sys.exit(f"Falta {ruta_inf}.pkl: entrena antes al infiltrado contra guardias A*.")
+            _, inf = salvaGuardar.recuperarObjeto(ruta_inf)
+            n = pedir_int("Episodios a entrenar los guardias", 3000)
+            ms = pedir_int("Pasos máximos por episodio", 80)
+            capturas = guardia.train(env, inf, num_eps=n, max_steps=ms)
+            salvaGuardar.guardarObjeto(guardia, ruta_g)
+            print(f"Capturas: {capturas}/{n}")
+
+        guardia.entrenando = False
+        guardia = IA_GUARDIAS[guardia_nombre]()
+    env.set_guard_ai(guardia)
 
     agent = None
 
@@ -80,10 +109,10 @@ if __name__ == "__main__":
                 eps_total, agent = salvaGuardar.recuperarObjeto(nombre_save)
                 print(f"Agente cargado ({eps_total} episodios previos).")
             else:
-                agent = QLearningAgent(alfa=0.3, gamma=0.99, epsilon=1.0, epsilon_min=0.05, epsilon_decay=0.999)
+                agent = QLearningAgent(alfa=0.3, gamma=0.99, epsilon=1.0, epsilon_min=0.05)
         else:
             modo = "Entrenar desde cero"
-            agent = QLearningAgent(alfa=0.3, gamma=0.99, epsilon=1.0, epsilon_min=0.05, epsilon_decay=0.999)
+            agent = QLearningAgent(alfa=0.3, gamma=0.99, epsilon=1.0, epsilon_min=0.05)
 
         if modo != "Cargar y simular directamente":
             num_eps = pedir_int("Episodios a entrenar", 5000)

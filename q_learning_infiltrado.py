@@ -98,12 +98,18 @@ class QLearningAgent:
             for t in range(max_steps):
                 action = self.choose_action(state)
                 next_state, reward, done, resultado = env.step(action)
-                max_delta = max(max_delta, self.update(state, action, reward, next_state, done))
+
+                timeout = (not done) and t == max_steps - 1
+                if timeout:
+                    reward -= 50 
+
+                max_delta = max(max_delta, self.update(state, action, reward, next_state, done or timeout))
                 state = next_state
                 if done:
                     if resultado == VICTORIA:
                         wins += 1
                     break
+            
 
             steps_per_episode.append(t + 1)
             self.epsilon = max(self.epsilon_min, self.epsilon * self.epsilon_decay)
