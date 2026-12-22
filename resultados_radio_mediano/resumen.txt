@@ -1,0 +1,60 @@
+CONFIGURACION
+  mapas (exp 1-2): ['pequeno', 'mediano'] | mapa principal (exp 3-4): mediano
+  semillas: 5 | radio por defecto: 6 | radios (exp 3): [3, 4, 6, 8, 10]
+  entrenamiento: max 10000 episodios x 160 pasos | guardias Q: 3000 episodios
+  evaluacion: 100 episodios greedy, max 200 pasos
+  hiperparametros por defecto: {'alfa': 0.3, 'gamma': 0.99, 'epsilon': 1.0, 'epsilon_min': 0.05, 'epsilon_decay': 0.9995} | penalizacion timeout: 50 | patience: 50
+
+
+########## EXPERIMENTO 3: radio de vision (guardias A*) ##########
+
+[exp3] mapa=mediano radio=3 | optimo = 80 (solucionable)
+  semilla 0: win=100% pasos=84.0
+  semilla 1: win=100% pasos=80.0
+  semilla 2: win=100% pasos=84.0
+  semilla 3: win=100% pasos=82.0
+  semilla 4: win=100% pasos=95.0
+
+[exp3] mapa=mediano radio=4 | optimo = 80 (solucionable)
+  semilla 0: win=100% pasos=97.0
+  semilla 1: win=100% pasos=99.0
+  semilla 2: win=100% pasos=93.0
+  semilla 3: win=100% pasos=83.0
+  semilla 4: win=100% pasos=89.0
+
+[exp3] mapa=mediano radio=6 | optimo = 80 (solucionable)
+  semilla 0: win=100% pasos=81.0
+  semilla 1: win=100% pasos=105.0
+  semilla 2: win=100% pasos=83.0
+  semilla 3: win=100% pasos=85.0
+  semilla 4: win=100% pasos=80.0
+
+[exp3] mapa=mediano radio=8 | optimo = 80 (solucionable)
+  semilla 0: win=100% pasos=97.0
+  semilla 1: win=100% pasos=91.0
+  semilla 2: win=100% pasos=119.0
+  semilla 3: win=100% pasos=92.0
+  semilla 4: win=100% pasos=92.0
+
+[exp3] mapa=mediano radio=10 | optimo = 80 (solucionable)
+  semilla 0: win=100% pasos=95.0
+  semilla 1: win=100% pasos=94.0
+  semilla 2: win=100% pasos=92.0
+  semilla 3: win=100% pasos=97.0
+  semilla 4: win=100% pasos=95.0
+
+==============================================================================================================
+EXP 3 - Efecto del radio de vision (mapa mediano)
+==============================================================================================================
+radio  Solucionable %  Optimo  Victoria %  Captura %  Timeout %  Pasos      Pasos/optimo  Episodios  Converge %  Estados Q  Tiempo s     n
+-----  --------------  ------  ----------  ---------  ---------  ---------  ------------  ---------  ----------  ---------  -----------  -
+3      100±0           80±0    100.0±0.0   0.0±0.0    0.0±0.0    85.0±5.8   1.06±0.07     3656±1119  100±0       2920±102   298.0±81.9   5
+4      100±0           80±0    100.0±0.0   0.0±0.0    0.0±0.0    92.2±6.4   1.15±0.08     5719±1836  100±0       2839±135   396.2±100.9  5
+6      100±0           80±0    100.0±0.0   0.0±0.0    0.0±0.0    86.8±10.4  1.09±0.13     3535±1178  100±0       2509±61    192.4±80.9   5
+8      100±0           80±0    100.0±0.0   0.0±0.0    0.0±0.0    98.2±11.9  1.23±0.15     5700±1706  100±0       2422±46    299.5±76.3   5
+10     100±0           80±0    100.0±0.0   0.0±0.0    0.0±0.0    94.6±1.8   1.18±0.02     5980±1704  100±0       2285±116   195.9±57.0   5
+(media±desviacion tipica muestral entre semillas; n = nº de semillas)
+
+[exp3] terminado en 6961s
+
+Listo en 116.0 min. Archivos en resultados_radio_mediano/ (resumen.txt, filas.csv, curvas.csv)

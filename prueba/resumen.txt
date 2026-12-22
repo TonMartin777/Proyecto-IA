@@ -1,0 +1,40 @@
+CONFIGURACION
+  mapas (exp 1-2): ['mediano'] | mapa principal (exp 3-4): mediano
+  semillas: 1 | radio por defecto: 6 | radios (exp 3): [3, 4, 6, 8, 10]
+  entrenamiento: max 10000 episodios x 160 pasos | guardias Q: 3000 episodios
+  evaluacion: 100 episodios greedy, max 200 pasos
+  hiperparametros por defecto: {'alfa': 0.3, 'gamma': 0.99, 'epsilon': 1.0, 'epsilon_min': 0.05, 'epsilon_decay': 0.9995} | penalizacion timeout: 50 | patience: 50
+
+
+########## EXPERIMENTO 1: baselines y curvas de aprendizaje (guardias A*) ##########
+
+[exp1] mapa=mediano radio=6 | optimo (hay_solucion) = 80
+  semilla 0: win=100% pasos=81.0 episodios=3133 t=90s
+
+Curva de aprendizaje - mapa mediano (ventanas de 250 episodios, durante el entrenamiento)
+Ventana (episodios)   Victoria %   Captura %   Pasos medios   nº semillas
+     1-250          0.0          3.2         159.1          1
+   251-500          0.0          10.8        157.1          1
+   501-750          0.0          38.8        145.1          1
+   751-1000         0.0          53.2        141.9          1
+  1001-1250         0.0          52.0        139.8          1
+  1251-1500         0.0          52.4        130.9          1
+  1501-1750         7.6          40.4        134.5          1
+  1751-2000         9.6          30.8        140.9          1
+  2001-2250         13.6         38.4        131.6          1
+  2251-2500         60.8         31.2        120.6          1
+  2501-2750         60.4         38.8        117.3          1
+  2751-3000         69.2         27.2        118.5          1
+
+==============================================================================================================
+EXP 1 - Q-learning vs aleatorio (evaluacion greedy contra A*)
+==============================================================================================================
+mapa     agente      Victoria %  Captura %  Timeout %  Pasos  Pasos/optimo  Episodios  Converge %  Estados Q  Tiempo s  n
+-------  ----------  ----------  ---------  ---------  -----  ------------  ---------  ----------  ---------  --------  -
+mediano  Q-learning  100.0       0.0        0.0        81.0   1.01          3133       100         2447       90.4      1
+mediano  Aleatorio   0.0         3.0        97.0       -      -             -          -           -          -         1
+(media±desviacion tipica muestral entre semillas; n = nº de semillas)
+
+[exp1] terminado en 94s
+
+Listo en 1.6 min. Archivos en prueba/ (resumen.txt, filas.csv, curvas.csv)

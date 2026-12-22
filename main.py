@@ -90,6 +90,7 @@ if __name__ == "__main__":
             print(f"Capturas: {capturas}/{n}")
 
         guardia.entrenando = False
+    else:
         guardia = IA_GUARDIAS[guardia_nombre]()
     env.set_guard_ai(guardia)
 
