@@ -65,12 +65,22 @@ class GuardiaAStar:
 
     
     def mover(self, enemy, env):
-        """ Avanza al guardia una casilla en su camino. """
+        """ Avanza al guardia; si hay ruido, todos acuden en modo alerta (x2). """
+        if env.ultimo_ruido is not None:
+            ruta_alerta = self.astar(env, enemy['pos'], env.ultimo_ruido)
+            if ruta_alerta:
+                enemy['path'] = ruta_alerta
+                enemy['alerta'] = True
+
         route = enemy['patrol_route']
-        if not route:
-            return
         path = enemy.setdefault('path', [])
+
+        if not path and not route:
+            enemy['alerta'] = False
+            return
+
         if not path:
+            enemy['alerta'] = False
             for _ in range(len(route)):
                 if enemy['pos'] == route[enemy['patrol_index']]:
                     enemy['patrol_index'] = (enemy['patrol_index'] + 1) % len(route)
@@ -79,16 +89,25 @@ class GuardiaAStar:
                     enemy['path'] = path = new_path
                     break
                 enemy['patrol_index'] = (enemy['patrol_index'] + 1) % len(route)
+
         if not path:
             return
-        next_x, next_y = path[0]
-        ex, ey = enemy['pos']
-        if 0 <= next_x < env.width and 0 <= next_y < env.height and (next_x, next_y) not in env.obstacles:
-            path.pop(0)
-            enemy['dir'] = (next_x - ex, next_y - ey)
-            enemy['pos'] = (next_x, next_y)
-        else:
-            enemy['path'] = []
+
+        pasos = 2 if enemy.get('alerta', False) else 1
+        for _ in range(pasos):
+            if not path:
+                enemy['alerta'] = False
+                break
+            next_x, next_y = path[0]
+            ex, ey = enemy['pos']
+            if 0 <= next_x < env.width and 0 <= next_y < env.height and (next_x, next_y) not in env.obstacles:
+                path.pop(0)
+                enemy['dir'] = (next_x - ex, next_y - ey)
+                enemy['pos'] = (next_x, next_y)
+            else:
+                enemy['path'] = []
+                enemy['alerta'] = False
+                break
 
 
 class GuardiaEstatico:
@@ -163,7 +182,7 @@ class GuardiaQLearning(GuardiaAStar):
 
         if not enemy.get('path'):                    # ha llegado: decide nuevo destino
             s = (enemy['id'], enemy['wp'])
-            self.update(enemy, s)               # cierra la decisión anterior
+            self.update(enemy, s)                    # cierra la decisión anterior
             a = self.choose_action(s)
             enemy['wp'] = a
             enemy['pend'] = {'s': s, 'a': a, 'R': 0.0, 'k': 0}
@@ -176,15 +195,14 @@ class GuardiaQLearning(GuardiaAStar):
         path = enemy['path']
         if not path:
             return
-
-        next_x, next_y = path[0]
+        nx, ny = path[0]
         ex, ey = enemy['pos']
-        if 0 <= next_x < env.width and 0 <= next_y < env.height and (next_x, next_y) not in env.obstacles:
-            path.pop(0)
-            enemy['dir'] = (next_x - ex, next_y - ey)
-            enemy['pos'] = (next_x, next_y)
-        else:
+        if (nx, ny) in env.obstacles:
             enemy['path'] = []
+            return
+        path.pop(0)
+        enemy['dir'] = (nx - ex, ny - ey)
+        enemy['pos'] = (nx, ny)
 
     
     def fin_episodio(self, env, resultado):
