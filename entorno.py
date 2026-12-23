@@ -48,6 +48,8 @@ class GameEnvironment:
         self.dist_bfs = {}
         self.guard_ai = None
         self.pasos = 0
+        self.prob_ruido = 0.0        # Probabilidad de hacer ruido al moverse
+        self.ultimo_ruido = None     # Posición donde sonó el ruido este turno
 
     """ Cambia el alcance de visión de los guardias. """
     def set_view_radius(self, radius):
@@ -66,6 +68,9 @@ class GameEnvironment:
     def set_goal(self, x, y):
         self.goal_pos = (x, y)
         self._precalcular_bfs()
+
+    def set_prob_ruido(self, prob):
+        self.prob_ruido = prob
 
     """ Añade un guardia en (x,y) mirando hacia (dx, dy). """
     def add_enemy(self, x, y, dx=0, dy=1, patrol_route=None):
@@ -133,6 +138,7 @@ class GameEnvironment:
     """ Reinicia el episodio y devuelve el estado inicial. """
     def reset(self):
         self.infiltrado.reset()
+        self.ultimo_ruido = None
         self.pasos = 0
         #copia para no modificar la configuración inicial al correr el episodio
         self.enemies = copy.deepcopy(self._enemigos_inicio)
@@ -285,6 +291,12 @@ class GameEnvironment:
             ax, ay = self.infiltrado.pos
             pygame.draw.circle(screen, BLUE, (ax * CELL_SIZE + CELL_SIZE // 2, ay * CELL_SIZE + CELL_SIZE // 2),
                            CELL_SIZE // 2 - 2)
+            
+            if self.ultimo_ruido is not None:
+                rx, ry = self.ultimo_ruido
+                rcx = rx * CELL_SIZE + CELL_SIZE // 2
+                rcy = ry * CELL_SIZE + CELL_SIZE // 2
+                pygame.draw.circle(screen, (255, 140, 0), (rcx, rcy), CELL_SIZE, 2)
 
             pygame.display.flip()
 
@@ -327,6 +339,13 @@ class GameEnvironment:
         d_antes = self.dist_bfs.get(self.infiltrado.pos, 999)
         self.mover_infiltrado(accion)
         d_despues = self.dist_bfs.get(self.infiltrado.pos, 999)
+
+        # Comprobar si el infiltrado hace ruido al moverse
+        if accion != 4 and self.prob_ruido > 0 and random.random() < self.prob_ruido:
+            self.ultimo_ruido = self.infiltrado.pos
+        else:
+            self.ultimo_ruido = None
+
         self.update_enemy_patrols()
         self.vision_cells = self.calculate_vision_cones()
         self.pasos += 1

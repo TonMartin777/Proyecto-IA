@@ -139,33 +139,40 @@ class GuardiaQLearning(GuardiaAStar):
         - si no tiene ruta: no hace nada
         - si no tiene path: ha llegado al destino y elige un nuevo waypoint """
     def mover(self, enemy, env):
-        if not enemy['patrol_route']:
-            return                                   # guardia estático
-        self._init(enemy, env)
+        # Si el infiltrado ha hecho ruido, el guardia recalcula ruta hacia el sonido
+        if env.ultimo_ruido is not None:
+            ruta_alerta = self.astar(env, enemy['pos'], env.ultimo_ruido)
+            if ruta_alerta:
+                enemy['path'] = ruta_alerta
 
-        if not enemy.get('path'):                    # ha llegado: decide nuevo destino
-            s = (enemy['id'], enemy['wp'])
-            self.update(enemy, s)               # cierra la decisión anterior
-            a = self.choose_action(s)
-            enemy['wp'] = a
-            enemy['pend'] = {'s': s, 'a': a, 'R': 0.0, 'k': 0}
-            enemy['path'] = self.astar(env, enemy['pos'], self.wps[a]) or []
+        route = enemy['patrol_route']
+        path = enemy.setdefault('path', [])
 
-        p = enemy['pend']
-        p['R'] += self.coste_paso
-        p['k'] += 1
+        # Si no tiene ruta de patrulla ni está investigando un ruido, se queda quieto
+        if not route and not path:
+            return
 
-        path = enemy['path']
+        if not path:
+            for _ in range(len(route)):
+                if enemy['pos'] == route[enemy['patrol_index']]:
+                    enemy['patrol_index'] = (enemy['patrol_index'] + 1) % len(route)
+                new_path = self.astar(env, enemy['pos'], route[enemy['patrol_index']])
+                if new_path:
+                    enemy['path'] = path = new_path
+                    break
+                enemy['patrol_index'] = (enemy['patrol_index'] + 1) % len(route)
+
         if not path:
             return
-        nx, ny = path[0]
+
+        next_x, next_y = path[0]
         ex, ey = enemy['pos']
-        if (nx, ny) in env.obstacles:
+        if 0 <= next_x < env.width and 0 <= next_y < env.height and (next_x, next_y) not in env.obstacles:
+            path.pop(0)
+            enemy['dir'] = (next_x - ex, next_y - ey)
+            enemy['pos'] = (next_x, next_y)
+        else:
             enemy['path'] = []
-            return
-        path.pop(0)
-        enemy['dir'] = (nx - ex, ny - ey)
-        enemy['pos'] = (nx, ny)
 
     """función que llama el entorno al acabar la partida"""
     def fin_episodio(self, env, resultado):

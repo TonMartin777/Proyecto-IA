@@ -27,6 +27,13 @@ def pedir_int(mensaje, defecto):
     val = input(f"{mensaje} (Enter = {defecto}): ").strip()
     return int(val) if val.isdigit() else defecto
 
+def pedir_float(mensaje, defecto):
+    val = input(f"{mensaje} (Enter = {defecto}): ").strip()
+    try:
+        return float(val)
+    except ValueError:
+        return defecto
+
 def hay_solucion(env, T=300):
     # visión de cada instante, simulando solo a los guardias
     env.reset()
@@ -63,6 +70,8 @@ if __name__ == "__main__":
 
     env = MAPAS[mapa_nombre]()
     env.set_view_radius(radio)
+    prob_ruido = pedir_float("Probabilidad de ruido del infiltrado [0.0 - 1.0]", 0.05)
+    env.set_prob_ruido(prob_ruido)
 
 
     if guardia_nombre == "qlearning":
