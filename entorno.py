@@ -67,6 +67,9 @@ class GameEnvironment:
         """ Coloca al infiltrado. """
         self.infiltrado = Infiltrado(x, y)
 
+    def set_prob_ruido(self, prob_ruido):
+        self.prob_ruido = max(0.0, min(1.0, prob_ruido))
+
     
     def set_goal(self, x, y):
         """ Coloca el objetivo y calcula las distancias hasta él. """
