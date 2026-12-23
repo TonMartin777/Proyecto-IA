@@ -51,29 +51,31 @@ class GameEnvironment:
         self.prob_ruido = 0.0        # Probabilidad de hacer ruido al moverse
         self.ultimo_ruido = None     # Posición donde sonó el ruido este turno
 
-    """ Cambia el alcance de visión de los guardias. """
+
     def set_view_radius(self, radius):
+        """ Cambia el alcance de visión de los guardias. """
         self.view_radius = radius
         self._vision_cache.clear()
 
-    """ Asigna la IA de los guardias. """
+    
     def set_guard_ai(self, guard_ai):
+        """ Asigna la IA de los guardias. """
         self.guard_ai = guard_ai
 
-    """ Coloca al infiltrado. """
+    
     def set_agent(self, x, y):
+        """ Coloca al infiltrado. """
         self.infiltrado = Infiltrado(x, y)
 
-    """ Coloca el objetivo y calcula las distancias hasta él. """
+    
     def set_goal(self, x, y):
+        """ Coloca el objetivo y calcula las distancias hasta él. """
         self.goal_pos = (x, y)
         self._precalcular_bfs()
 
-    def set_prob_ruido(self, prob):
-        self.prob_ruido = prob
-
     """ Añade un guardia en (x,y) mirando hacia (dx, dy). """
     def add_enemy(self, x, y, dx=0, dy=1, patrol_route=None):
+        """ Añade un guardia en (x,y) mirando hacia (dx, dy). """
         self.enemies.append({
             'id': len(self.enemies),
             'pos': (x, y), 
@@ -82,17 +84,19 @@ class GameEnvironment:
             'patrol_index': 0
         })
 
-    """ Añade una pared con esquina superior izquierda en (start_x, start_y). """
+    
     def add_obstacle_rect(self, start_x, start_y, width, height):
+        """ Añade una pared con esquina superior izquierda en (start_x, start_y). """
         for x in range(start_x, start_x + width):
             for y in range(start_y, start_y + height):
                 self.obstacles.add((x, y))
         if self.goal_pos:
             self._precalcular_bfs()
 
-    """ BFS desde el objetivo. Calcula, para cada casilla alcanzable, el número
-    mínimo de pasos hasta el objetivo rodeando los muros. """
+    
     def _precalcular_bfs(self):
+        """ BFS desde el objetivo. Calcula, para cada casilla alcanzable, el número
+            mínimo de pasos hasta el objetivo rodeando los muros. """
         self.dist_bfs = {self.goal_pos: 0}
         cola = deque([self.goal_pos])
         while cola:
@@ -105,16 +109,18 @@ class GameEnvironment:
                         self.dist_bfs[(nx, ny)] = d + 1
                         cola.append((nx, ny))
 
-    """ Guarda la configuración inicial de los guardias. """
+    
     def guardar_inicio(self):
+        """ Guarda la configuración inicial de los guardias. """
         self._enemigos_inicio = copy.deepcopy(self.enemies)
 
-    """ Devuelve lo que observa el infiltrado: (x, y, peligro_cerca, guardia_cerca).
-          - peligro_cerca: 4 booleanos (arriba, abajo, izquierda, derecha) que
-            indican si cada casilla vecina está vigilada.
-          - guardia_cerca: dirección (-1, 0 o 1 en cada eje) hacia el guardia más
-            próximo, o None si no hay ninguno a distancia Manhattan <= 10. """
+ 
     def get_estado(self):
+        """ Devuelve lo que observa el infiltrado: (x, y, peligro_cerca, guardia_cerca).
+            - peligro_cerca: 4 booleanos (arriba, abajo, izquierda, derecha) que
+            indican si cada casilla vecina está vigilada.
+            - guardia_cerca: dirección (-1, 0 o 1 en cada eje) hacia el guardia más
+            próximo, o None si no hay ninguno a distancia Manhattan <= 10. """
         x, y = self.infiltrado.pos
 
         peligro_cerca = tuple(
@@ -135,8 +141,9 @@ class GameEnvironment:
 
         return (x, y, peligro_cerca, guardia_cerca)
 
-    """ Reinicia el episodio y devuelve el estado inicial. """
+   
     def reset(self):
+        """ Reinicia el episodio y devuelve el estado inicial. """
         self.infiltrado.reset()
         self.ultimo_ruido = None
         self.pasos = 0
@@ -145,11 +152,12 @@ class GameEnvironment:
         self.vision_cells = self.calculate_vision_cones()
         return self.get_estado()
 
-    """ Indica si el guardia puede ver una casilla o hay un muro. Para ello 
-    traza una línea recta desde el guardia (x0, y0) hasta la casilla (x1, y1) 
-    y la recorre casilla a casilla. Si alguna es un muro, devuelve False; 
-    si llega al final sin chocar, devuelve True. """
+
     def has_line_of_sight(self, x0, y0, x1, y1):
+        """ Indica si el guardia puede ver una casilla o hay un muro. Para ello 
+            traza una línea recta desde el guardia (x0, y0) hasta la casilla (x1, y1) 
+            y la recorre casilla a casilla. Si alguna es un muro, devuelve False; 
+            si llega al final sin chocar, devuelve True. """
         dx = abs(x1 - x0)
         dy = abs(y1 - y0)
         sx = 1 if x0 < x1 else -1
@@ -170,8 +178,9 @@ class GameEnvironment:
                 y0 += sy
         return True
 
-    """ Calcula el conjunto de casillas que ven todos los guardias. """
+    
     def _compute_vision_cones(self):
+        """ Calcula el conjunto de casillas que ven todos los guardias. """
         vision_cells = set()
         VIEW_RADIUS = self.view_radius
         FOV_ANGLE = math.radians(60) 
@@ -208,25 +217,28 @@ class GameEnvironment:
                                     vision_cells.add((x, y))
         return vision_cells
 
-    """ Devuelve las casillas vigiladas, reutilizando el cálculo si los guardias
-        ya estuvieron en las mismas posiciones y direcciones. """
+    
     def calculate_vision_cones(self):
+        """ Devuelve las casillas vigiladas, reutilizando el cálculo si los guardias
+            ya estuvieron en las mismas posiciones y direcciones. """
         key = tuple((e['pos'], e['dir']) for e in self.enemies)
         if key not in self._vision_cache:
             self._vision_cache[key] = self._compute_vision_cones()
         return self._vision_cache[key]
 
-    """ Mueve cada guardia según la IA asignada. Sin IA, se quedan quietos. """
+    
     def update_enemy_patrols(self):
+        """ Mueve cada guardia según la IA asignada. Sin IA, se quedan quietos. """
         if self.guard_ai is None:
             return
         for enemy in self.enemies:
             self.guard_ai.mover(enemy, self)
 
-    """ Abre la ventana de pygame y ejecuta el bucle del juego. Sin agente se 
-    juega con las flechas (espacio = esperar); con agente, este elige cada acción 
-    automáticamente. """
+    
     def run_simulation(self, agent = None):
+        """ Abre la ventana de pygame y ejecuta el bucle del juego. Sin agente se 
+            juega con las flechas (espacio = esperar); con agente, este elige cada acción 
+            automáticamente. """
         pygame.init()
         ancho = self.width * CELL_SIZE
         alto = self.height * CELL_SIZE
@@ -322,20 +334,23 @@ class GameEnvironment:
                     3: (1, 0),  # Derecha 
                     4: (0, 0)}  # Quedarse quieto
 
-    """ Mueve al infiltrado si el destino está dentro del mapa y no es un muro. """
+    
     def mover_infiltrado(self, accion):
+        """ Mueve al infiltrado si el destino está dentro del mapa y no es un muro. """
         dx, dy = self.ACCIONES[accion]
         x, y = self.infiltrado.pos
         nx, ny = x + dx, y + dy
         if 0 <= nx < self.width and 0 <= ny < self.height and (nx, ny) not in self.obstacles:
             self.infiltrado.pos = (nx, ny)
 
-    """ Distancia Manhattan entre dos casillas. """
+    
     def manhattan(self, a, b):
+        """ Distancia Manhattan entre dos casillas. """
         return abs(a[0] - b[0]) + abs(a[1] - b[1])
     
-    """ Avanza un turno. """
+    
     def step(self, accion):
+        """ Avanza un turno. """
         d_antes = self.dist_bfs.get(self.infiltrado.pos, 999)
         self.mover_infiltrado(accion)
         d_despues = self.dist_bfs.get(self.infiltrado.pos, 999)
@@ -362,7 +377,8 @@ class GameEnvironment:
         # la meta, aunque no es perfecto. Se puede ajustar el valor de recompensa según se desee.
         return self.get_estado(), -0.5 + (d_antes - d_despues), False, CONTINUA
 
-    """ Notifica el final del episodio a la IA de los guardias, si lo admite. """
+    
     def _avisar_fin(self, resultado):
+        """ Notifica el final del episodio a la IA de los guardias, si lo admite. """
         if hasattr(self.guard_ai, 'fin_episodio'):
             self.guard_ai.fin_episodio(self, resultado)

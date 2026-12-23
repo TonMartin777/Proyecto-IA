@@ -1,3 +1,8 @@
+""" 
+Script principal.
+Pregunta por consola el mapa, el tipo de guardias, quién controla al infiltrado
+y el radio de visión; entrena lo que haga falta y abre la simulación.
+"""
 import os
 import random
 import sys
@@ -6,15 +11,19 @@ from mapas import MAPAS
 from ia_guardias import IA_GUARDIAS
 from q_learning_infiltrado import QLearningAgent
 
+
 class RandomAgent:
+    """ Infiltrado que se mueve al azar (sirve como referencia para comparar). """
+    
     def __init__(self, n_actions=5):
         self.n_actions = n_actions
 
     def choose_action(self, state, greedy=False):
         return random.randrange(self.n_actions)
 
-
 def elegir_opcion(titulo, opciones):
+    
+    """ Muestra un menú numerado y devuelve la opción elegida. """
     lista = list(opciones)
     print(f"\n{titulo}:")
     for i, op in enumerate(lista, 1):
@@ -23,7 +32,9 @@ def elegir_opcion(titulo, opciones):
     idx = int(sel) - 1 if sel.isdigit() and 1 <= int(sel) <= len(lista) else 0
     return lista[idx]
 
+
 def pedir_int(mensaje, defecto):
+    """ Pide un entero; si la entrada no es un número, usa el valor por defecto. """
     val = input(f"{mensaje} (Enter = {defecto}): ").strip()
     return int(val) if val.isdigit() else defecto
 
@@ -35,6 +46,9 @@ def pedir_float(mensaje, defecto):
         return defecto
 
 def hay_solucion(env, T=300):
+    """ Comprueba si el mapa se puede superar en T pasos como máximo.
+        Devuelve el número mínimo de pasos, o None si no hay solución.
+        Supone que los guardias se mueven siempre igual. """
     # visión de cada instante, simulando solo a los guardias
     env.reset()
     vis = []
