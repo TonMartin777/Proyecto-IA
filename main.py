@@ -10,6 +10,7 @@ import salvaGuardar
 from mapas import MAPAS
 from ia_guardias import IA_GUARDIAS
 from q_learning_infiltrado import QLearningAgent
+from coentrenamiento import coentrenar, evaluar
 
 
 class RandomAgent:
@@ -73,6 +74,34 @@ def hay_solucion(env, T=300):
         frontier = nxt
     return None
 
+def preparar_coentrenamiento(env, mapa_nombre, radio):
+    """ Carga o entrena a la vez al infiltrado y a los guardias. Se guardan juntos
+        en un solo archivo, aparte de los entrenados por separado.
+        Devuelve (guardia, infiltrado). """
+    ruta = f"saves/coentrenado_{mapa_nombre}_r{radio}"
+    modo = "Entrenar desde cero"
+    if os.path.exists(ruta + ".pkl"):
+        modo = elegir_opcion(f"Se encontró una pareja guardada ({ruta}.pkl)",
+                             ["Usar tal cual", "Seguir entrenando", "Entrenar desde cero"])
+
+    if modo == "Entrenar desde cero":
+        eps_total, agent, guardia = 0, QLearningAgent(), IA_GUARDIAS["qlearning"]()
+    else:
+        eps_total, agent, guardia = salvaGuardar.recuperarObjeto(ruta)
+        print(f"Pareja cargada ({eps_total} episodios previos).")
+
+    if modo != "Usar tal cual":
+        num_eps = pedir_int("Episodios a entrenar", 8000)
+        max_steps = pedir_int("Máximo de pasos por episodio", 80)
+        victorias = coentrenar(env, agent, guardia, num_eps=num_eps, max_steps=max_steps)
+        eps_total += num_eps
+        salvaGuardar.guardarObjeto((eps_total, agent, guardia), ruta)
+        print(f"Episodios totales: {eps_total} | Victorias entrenando: {victorias}/{num_eps}")
+
+    v, c, to = evaluar(env, agent, guardia, num_eps=100)
+    print(f"Evaluación (100 partidas): {v} victorias, {c} capturas, {to} timeouts")
+    return guardia, agent
+
 if __name__ == "__main__":
     os.makedirs("saves", exist_ok=True)
 
@@ -87,8 +116,14 @@ if __name__ == "__main__":
     prob_ruido = pedir_float("Probabilidad de ruido del infiltrado [0.0 - 1.0]", 0.05)
     env.set_prob_ruido(prob_ruido)
 
+    agent = None
+    coentrenados = False
+    if guardia_nombre == "qlearning" and infiltrado_nombre == "qlearning":
+        coentrenados = elegir_opcion("Entrenamiento", ["Por separado", "Coentrenamiento"]) == "Coentrenamiento"
 
-    if guardia_nombre == "qlearning":
+    if coentrenados:
+        guardia, agent = preparar_coentrenamiento(env, mapa_nombre, radio)
+    elif guardia_nombre == "qlearning":
         ruta_g = f"saves/guardias_{mapa_nombre}_r{radio}"
         if os.path.exists(ruta_g + ".pkl"):
             modo_g = elegir_opcion("Guardias guardados",
@@ -117,10 +152,8 @@ if __name__ == "__main__":
         guardia = IA_GUARDIAS[guardia_nombre]()
     env.set_guard_ai(guardia)
 
-    agent = None
-
     # Entrenamiento del infiltrado
-    if infiltrado_nombre == "qlearning":
+    if infiltrado_nombre == "qlearning" and not coentrenados:
         nombre_save = f"saves/{mapa_nombre}_{guardia_nombre}_r{radio}"
         eps_total = 0
 

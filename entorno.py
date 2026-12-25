@@ -43,8 +43,9 @@ class GameEnvironment:
         self.enemies = []
         self._enemigos_inicio = []
         self.vision_cells = set()  
-        self._vision_cache = {}  
-        self._ruta_cache = {}
+        self._vision_cache = {}      # Visión conjunta por combinación de guardias
+        self._cono_cache = {}        # Cono de un guardia por (posición, dirección)
+        self._ruta_cache = {}        # Ruta por un guardia por (start, finish)
         self.view_radius = 18
         self.dist_bfs = {}
         self.guard_ai = None
@@ -57,6 +58,7 @@ class GameEnvironment:
         """ Cambia el alcance de visión de los guardias. """
         self.view_radius = radius
         self._vision_cache.clear()
+        self._cono_cache.clear()
 
     
     def set_guard_ai(self, guard_ai):
@@ -184,51 +186,57 @@ class GameEnvironment:
         return True
 
     
-    def _compute_vision_cones(self):
-        """ Calcula el conjunto de casillas que ven todos los guardias. """
+    def _compute_cone(self, enemy):
+        """ Calcula el conjunto de casillas que ve un guardia. """
         vision_cells = set()
         VIEW_RADIUS = self.view_radius
         FOV_ANGLE = math.radians(60) 
         HALF_FOV = FOV_ANGLE / 2
 
-        for enemy in self.enemies:
-            ex, ey = enemy['pos']
-            dx, dy = enemy['dir']
-            enemy_angle = math.atan2(dy, dx)
+        ex, ey = enemy['pos']
+        dx, dy = enemy['dir']
+        enemy_angle = math.atan2(dy, dx)
 
-            for y in range(max(0, ey - VIEW_RADIUS), min(self.height, ey + VIEW_RADIUS + 1)):
-                for x in range(max(0, ex - VIEW_RADIUS), min(self.width, ex + VIEW_RADIUS + 1)):
-                    if x == ex and y == ey:
-                        continue
+        for y in range(max(0, ey - VIEW_RADIUS), min(self.height, ey + VIEW_RADIUS + 1)):
+            for x in range(max(0, ex - VIEW_RADIUS), min(self.width, ex + VIEW_RADIUS + 1)):
+                if x == ex and y == ey:
+                    continue
+                
+                dist = math.hypot(x - ex, y - ey)
+                
+                # 1. Filtro inicial amplio por distancia máxima
+                if dist <= VIEW_RADIUS:
+                    cell_angle = math.atan2(y - ey, x - ex)
+                    angle_diff = abs(math.atan2(math.sin(cell_angle - enemy_angle), 
+                                                math.cos(cell_angle - enemy_angle)))
                     
-                    dist = math.hypot(x - ex, y - ey)
-                    
-                    # 1. Filtro inicial amplio por distancia máxima
-                    if dist <= VIEW_RADIUS:
-                        cell_angle = math.atan2(y - ey, x - ex)
-                        angle_diff = abs(math.atan2(math.sin(cell_angle - enemy_angle), 
-                                                    math.cos(cell_angle - enemy_angle)))
+                    # 2. Comprobar si está dentro del abanico angular
+                    if angle_diff <= HALF_FOV:
                         
-                        # 2. Comprobar si está dentro del abanico angular
-                        if angle_diff <= HALF_FOV:
-                            
-                            # 3. EL REDONDEO: Reducir el alcance efectivo en los bordes del cono.
-                            # Si el ángulo se acerca al límite (HALF_FOV), el radio permitido es menor.
-                            # math.cos( (angle_diff / HALF_FOV) * (math.pi / 2) ) crea una curva suave.
-                            effective_radius = VIEW_RADIUS * math.cos((angle_diff / HALF_FOV) * (math.pi / 2))
-                            
-                            if dist <= effective_radius:
-                                if self.has_line_of_sight(ex, ey, x, y):
-                                    vision_cells.add((x, y))
+                        # 3. EL REDONDEO: Reducir el alcance efectivo en los bordes del cono.
+                        # Si el ángulo se acerca al límite (HALF_FOV), el radio permitido es menor.
+                        # math.cos( (angle_diff / HALF_FOV) * (math.pi / 2) ) crea una curva suave.
+                        effective_radius = VIEW_RADIUS * math.cos((angle_diff / HALF_FOV) * (math.pi / 2))
+                        
+                        if dist <= effective_radius:
+                            if self.has_line_of_sight(ex, ey, x, y):
+                                vision_cells.add((x, y))
         return vision_cells
 
     
     def calculate_vision_cones(self):
-        """ Devuelve las casillas vigiladas, reutilizando el cálculo si los guardias
-            ya estuvieron en las mismas posiciones y direcciones. """
+        """ Devuelve las casillas vigiladas por todos los guardias. Reutiliza el cono de
+            cada guardia si ya estuvo en la misma posición y dirección, y la unión de
+            todos si ya se dio la misma combinación. """
         key = tuple((e['pos'], e['dir']) for e in self.enemies)
         if key not in self._vision_cache:
-            self._vision_cache[key] = self._compute_vision_cones()
+            vision_cells = set()
+            for e in self.enemies:
+                clave = (e['pos'], e['dir'])
+                if clave not in self._cono_cache:
+                    self._cono_cache[clave] = self._compute_cone(e)
+                vision_cells |= self._cono_cache[clave]
+            self._vision_cache[key] = vision_cells
         return self._vision_cache[key]
 
     
