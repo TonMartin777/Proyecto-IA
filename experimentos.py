@@ -17,7 +17,7 @@ Uso:
   python experimentos.py --mapas <nombre> ...      # solo algunos mapas
 
 Salida:
-  resultados/resumen.txt   -> lo mismo que ves por terminal (pasame este archivo)
+  resultados/resumen.txt   -> lo mismo que ves por terminal
   resultados/filas.csv     -> una fila por (configuracion, semilla)
   resultados/curvas.csv    -> resultado de cada episodio de entrenamiento (exp. 1)
 """

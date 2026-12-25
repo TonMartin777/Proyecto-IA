@@ -14,8 +14,15 @@ class GuardiaAStar:
         """ Distancia de Chebyshev. """
         return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
 
-    
     def astar(self, env, start, goal):
+        """ Devuelve la ruta A*. Si y esta cacheada, devuelve la cache"""
+        clave = (start, goal)
+        if clave not in env._ruta_cache:
+            env._ruta_cache[clave] = self.calcular_astar(env, start, goal)
+        ruta = env._ruta_cache[clave]
+        return None if ruta is None else list(ruta)
+    
+    def calcular_astar(self, env, start, goal):
         """ Algoritmo A* para buscar el camino más corto hasta un waypoint.
             Devuelve la lista de casillas, si ya está en el waypoint devuelve una 
             lista vacía y None si no hay camino. """

@@ -39,7 +39,7 @@ def crear_mapa_mediano():
 
 
 def crear_mapa_pequeno():
-    """ Mapa de 60x30 con seis muros, cuatro guardias móviles y dos estáticos. """
+    """ Mapa de 20x15 con seis muros, dos guardias móviles y dos estáticos. """
     env = GameEnvironment(20, 15)
     
     env.add_obstacle_rect(5, 3, 5, 3)

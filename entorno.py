@@ -44,6 +44,7 @@ class GameEnvironment:
         self._enemigos_inicio = []
         self.vision_cells = set()  
         self._vision_cache = {}  
+        self._ruta_cache = {}
         self.view_radius = 18
         self.dist_bfs = {}
         self.guard_ai = None
@@ -93,6 +94,7 @@ class GameEnvironment:
         for x in range(start_x, start_x + width):
             for y in range(start_y, start_y + height):
                 self.obstacles.add((x, y))
+        self._ruta_cache.clear()
         if self.goal_pos:
             self._precalcular_bfs()
 
