@@ -15,8 +15,6 @@ Salida  : <out>/fig1_curvas_aprendizaje.png
           <out>/fig4_radio_vision.png
           <out>/fig5_hiperparametros_episodios.png
           <out>/fig6_hiperparametros_pasos_optimo.png
-
-Despues, sube las imagenes de <out>/ al chat para montar el Word.
 """
 import argparse
 import csv
@@ -309,7 +307,7 @@ def main():
             f()
         except Exception as e:  # noqa
             print(f"  [error] figura '{nombre}': {type(e).__name__}: {e}")
-    print(f"\nListo. Sube las imágenes de la carpeta '{args.out}' al chat.")
+    print(f"\nListo. Imágenes guardadas en la carpeta '{args.out}'.")
 
 
 if __name__ == "__main__":

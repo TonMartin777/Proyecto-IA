@@ -1,3 +1,5 @@
+""" Definición de los mapas del juego. """
+
 from entorno import GameEnvironment, COLS, ROWS
 
 def crear_mapa_mediano():
@@ -35,7 +37,9 @@ def crear_mapa_mediano():
 
     return env
 
+
 def crear_mapa_pequeno():
+    """ Mapa de 20x15 con seis muros, dos guardias móviles y dos estáticos. """
     env = GameEnvironment(20, 15)
     
     env.add_obstacle_rect(5, 3, 5, 3)

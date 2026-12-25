@@ -1,12 +1,14 @@
+"""
+IA del infiltrado.
+"""
+
 import random
 import numpy as np
 
 from entorno import CONTINUA, VICTORIA, DERROTA
 
 class QLearningAgent:
-    # los valores habrá que cambiarlos
-    # patience es el número de episodios que tiene que converger para considerar que ha convergido
-    # delta es el valor mínimo de cambio en la Q-table para considerar que ha convergido
+
     def __init__(self, n_actions = 5, alfa = 0.3, gamma = 0.99, epsilon = 1.0, epsilon_min=0.05, epsilon_decay=0.9995, patience = 50, delta = 1e-2):
         self.n_actions = n_actions
         self.alfa = alfa
@@ -18,17 +20,20 @@ class QLearningAgent:
         self.delta = delta
         self.q_table = {}
 
-    # función que inicializa y crea una fila de la Q-table para un estado 
-    # inicialización con ceros
+    
     def q_row(self, state):
+        """ función que inicializa y crea una fila de la Q-table para un estado 
+            inicialización con ceros. """
         if state not in self.q_table:
             self.q_table[state] = np.zeros(self.n_actions)
         return self.q_table[state]
 
-    # función que elige una acción desde un estado dado
-    # greedy será True si queremos que el agente elija la acción con mayor 
-    # valor Q, y False si queremos que use un factor de aleatoriedad para elegir una acción
+    
     def choose_action(self, state, greedy = False):
+        """ función que elige una acción desde un estado dado
+            greedy será True si queremos que el agente elija la acción con mayor 
+            valor Q, y False si queremos que use un factor de aleatoriedad para elegir 
+            una acción. """
         row = self.q_row(state)
         # random.random() genera un número aleatorio entre 0 y 1, 
         # si es menor que epsilon, elegimos una acción aleatoria
@@ -41,8 +46,9 @@ class QLearningAgent:
         best = np.flatnonzero(row == row.max())
         return int(random.choice(best))
 
-    # función que actualiza la Q-table usando la ecuación de Bellman
+    
     def update(self, state, action, reward, next_state, done):
+        """ función que actualiza la Q-table usando la ecuación de Bellman. """
         row = self.q_row(state)
         if done:
             target = reward
@@ -55,10 +61,11 @@ class QLearningAgent:
 
         return abs(row[action] - old)
 
-    # función que sigue la política greedy todo el camino
-    # devuelve el camino y TRUE si el resultado es victoria para el infiltrado
-    # De nuevo, el valor del parámetro puede que hay que cambiarlo
+    
     def greedy_path(self, env, max_steps = 100):
+        """ función que sigue la política greedy todo el camino
+            devuelve el camino y TRUE si el resultado es victoria para el infiltrado
+            De nuevo, el valor del parámetro puede que hay que cambiarlo. """
         state = env.reset()
         path, resultado = [state], CONTINUA # estado inicial
 
@@ -71,14 +78,12 @@ class QLearningAgent:
 
         return path, resultado == VICTORIA
 
-    # 
-    # 
+    
     def train(self, env, num_eps = 5000, max_steps = 100, convergence = "greedy", seed = None):
         """ 
-        función que entrena al agente usando Q-learning \n
-        Para evaluar la convergencia hay dos métodos: greedy y delta 
+            función que entrena al agente usando Q-learning \n
+            Para evaluar la convergencia hay dos métodos: greedy y delta 
         """
-
         if convergence not in ("greedy", "delta"):
             raise ValueError("convergence debe ser 'greedy' o 'delta'")
         
