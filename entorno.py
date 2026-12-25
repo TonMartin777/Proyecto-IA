@@ -32,6 +32,9 @@ VISION_COLOR = (0, 180, 150, 90)
 # Resultados del step
 CONTINUA, VICTORIA, DERROTA = 2, 0, 1
 
+# Máximo de combinaciones de guardias guardadas en la caché de visión
+MAX_VISION_CACHE = 10000
+
 class GameEnvironment:
     """ Crea un entorno vacío. """
     def __init__(self, width, height):
@@ -236,6 +239,8 @@ class GameEnvironment:
                 if clave not in self._cono_cache:
                     self._cono_cache[clave] = self._compute_cone(e)
                 vision_cells |= self._cono_cache[clave]
+            if len(self._vision_cache) >= MAX_VISION_CACHE:   # evita llenar la RAM
+                self._vision_cache.clear()
             self._vision_cache[key] = vision_cells
         return self._vision_cache[key]
 

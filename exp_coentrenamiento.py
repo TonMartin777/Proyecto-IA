@@ -6,16 +6,19 @@ Experimento de coentrenamiento: infiltrado Q-learning contra guardias Q-learning
   3. Cruce: infiltrados y guardias coentrenados contra rivales que no han visto.
 
 Uso:
-  python exp_coentrenamiento.py            # entrena todo (en paralelo) y crea la figura
+  python exp_coentrenamiento.py            # entrena lo que falte (en paralelo) y crea la figura
   python exp_coentrenamiento.py --figura   # solo rehace la figura y las tablas desde los CSV
 
 Salida: resultados_coentrenamiento/*.csv y figuras/fig_coentrenamiento.png
+Cada entrenamiento se guarda al acabar: si se corta, al relanzarlo sigue donde estaba.
+Para repetirlo desde cero, borra resultados_coentrenamiento/.
 """
 import argparse
 import contextlib
 import csv
 import io
 import os
+import pickle
 import random
 from multiprocessing import Pool
 
@@ -80,6 +83,17 @@ def pasos_victoria(env, infiltrado, guardia):
     return len(camino) - 1 if gana else None
 
 
+def infiltrado_astar(mapa, semilla):
+    """ Infiltrado entrenado contra A* (el mismo de experimentos_guardias.py, si está guardado). """
+    ruta_inf = f"cache_infiltrados/inf_{mapa}_r{RADIO}_s{semilla}_e10000_p160.pkl"
+    if os.path.exists(ruta_inf):
+        with open(ruta_inf, "rb") as f:
+            return pickle.load(f)
+    inf = QLearningAgent()
+    inf.train(crear_env(mapa, IA_GUARDIAS["astar"]()), num_eps=10000, max_steps=160, seed=semilla)
+    return inf
+
+
 def trabajo(args):
     mapa, variante, semilla = args
     congelar, penal = VARIANTES[variante]
@@ -105,17 +119,15 @@ def trabajo(args):
             finales.append([mapa, semilla, pasos, hay_solucion(env)])
 
             # rivales de referencia, entrenados como en los apartados 7.2 y 7.3
-            env_ref = crear_env(mapa, IA_GUARDIAS["astar"]())
-            inf_astar = QLearningAgent()
-            inf_astar.train(env_ref, num_eps=10000, max_steps=160, seed=semilla)
+            inf_astar = infiltrado_astar(mapa, semilla)
             gua_ref = IA_GUARDIAS["qlearning"]()
-            gua_ref.train(env_ref, inf_astar, num_eps=3000, max_steps=ms)
+            gua_ref.train(crear_env(mapa), inf_astar, num_eps=3000, max_steps=ms)
             rivales = {"astar": IA_GUARDIAS["astar"](), "azar": IA_GUARDIAS["qlearning"](),
                        "q_vs_astar": gua_ref, "coentrenados": gua}
             for ni, i in (("astar", inf_astar), ("coentrenado", inf)):
                 for ng, g in rivales.items():
                     cruce.append([mapa, semilla, ni, ng] + enfrentar(env, i, g))
-    return fases, cruce, finales
+    return args, (fases, cruce, finales)
 
 
 CABECERAS = {
@@ -127,6 +139,11 @@ CABECERAS = {
 
 def ruta(nombre):
     return os.path.join(DIR_OUT, nombre + ".csv")
+
+
+def anadir(nombre, filas):
+    with open(ruta(nombre), "a", encoding="utf-8", newline="") as f:
+        csv.writer(f).writerows(filas)
 
 
 def leer(nombre):
@@ -168,8 +185,9 @@ def figura():
     import matplotlib.pyplot as plt
 
     fases = [r for r in leer("fases") if r["variante"] == "ciclos_corte"]
-    series = [("victoria", "Victoria", "#2e8b57", "o"), ("captura", "Captura", "#c0392b", "s"),
-              ("timeout", "Timeout", "#6b7280", "^")]
+    # el último valor desplaza un poco los puntos para que no se tapen
+    series = [("victoria", "Victoria", "#3fae78", "o", 0), ("captura", "Captura", "#b02318", "s", -90),
+              ("timeout", "Timeout", "#4a68a8", "^", 90)]
     fig, axs = plt.subplots(1, 2, figsize=(10.5, 4.2), sharey=True, constrained_layout=True)
     for ax, (mapa, nombre) in zip(axs, (("pequeno", "pequeño"), ("mediano", "mediano"))):
         ciclo = EPS_GUARDIAS + EPS_INFILTRADO
@@ -177,13 +195,13 @@ def figura():
             ax.axvspan(c * ciclo, c * ciclo + EPS_GUARDIAS, color="#e5e7eb", lw=0,
                        label="Aprenden también los guardias" if c == 0 else None)
         eps = sorted({int(r["episodio"]) for r in fases})
-        for campo, etiqueta, color, marca in series:
+        for campo, etiqueta, color, marca, dx in series:
             vals = [[float(r[campo]) for r in fases if r["mapa"] == mapa and int(r["episodio"]) == e] for e in eps]
-            ax.plot(eps, [np.mean(v) for v in vals], marker=marca, ms=7, lw=2, color=color, label=etiqueta,
+            ax.plot([e + dx for e in eps], [np.mean(v) for v in vals], marker=marca, ms=7, lw=2, color=color, label=etiqueta,
                     markeredgecolor="white", clip_on=False, zorder=3)
         ax.set_title(f"Mapa {nombre} (radio {RADIO}, {SEMILLAS} semillas)")
         ax.set_xlabel("Episodio de entrenamiento")
-        ax.set_xlim(0, CICLOS * ciclo)
+        ax.set_xlim(0, CICLOS * ciclo + 150)
         ax.set_ylim(-3, 103)
         ax.set_xticks(range(0, CICLOS * ciclo + 1, 1500))
         ax.grid(True, axis="y", alpha=0.25)
@@ -197,22 +215,23 @@ def figura():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--figura", action="store_true", help="no entrena: usa los CSV guardados")
-    ap.add_argument("--procesos", type=int, default=max(1, (os.cpu_count() or 2) - 3))
+    ap.add_argument("--procesos", type=int, default=4)
     a = ap.parse_args()
 
     if not a.figura:
+        os.makedirs(DIR_OUT, exist_ok=True)
+        for k, cab in CABECERAS.items():
+            if not os.path.exists(ruta(k)):
+                anadir(k, [cab])
+        hechos = {(r["mapa"], r["variante"], int(r["semilla"])) for r in leer("fases")}
         # primero los trabajos más largos, para repartir mejor
         trabajos = [(m, v, s) for m in ("mediano", "pequeno") for v in VARIANTES for s in range(SEMILLAS)]
-        datos = {k: [] for k in CABECERAS}
-        with Pool(a.procesos) as pool:
-            for n, res in enumerate(pool.imap(trabajo, trabajos), 1):
-                for k, filas in zip(CABECERAS, res):
-                    datos[k] += filas
-                print(f"{n}/{len(trabajos)}", *trabajos[n - 1], flush=True)
-        os.makedirs(DIR_OUT, exist_ok=True)
-        for k, filas in datos.items():
-            with open(ruta(k), "w", encoding="utf-8", newline="") as f:
-                csv.writer(f).writerows([CABECERAS[k]] + filas)
+        trabajos = [t for t in trabajos if t not in hechos]
+        with Pool(a.procesos, maxtasksperchild=1) as pool:
+            for n, (args, res) in enumerate(pool.imap_unordered(trabajo, trabajos), 1):
+                for k, filas in reversed(list(zip(CABECERAS, res))):   # "fases" al final: marca el trabajo como hecho
+                    anadir(k, filas)
+                print(f"{n}/{len(trabajos)}", *args, flush=True)
     tablas()
     figura()
 
